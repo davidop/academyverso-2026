@@ -143,6 +143,12 @@ test('issue 133 fallback and renderer preserve turquoise oceans, violet atmosphe
  assert.equal(clickables.filter(mesh=>mesh.userData.poi?.kind==='floating_city').length,2);
  const turquoise=new THREE.Color(spec.palette.primary);
  assert.ok(surfaceColors.some(([r,g,b])=>Math.abs(r-turquoise.r)<1e-6&&Math.abs(g-turquoise.g)<1e-6&&Math.abs(b-turquoise.b)<1e-6));
+ const missionWorld=buildWorld(THREE,o,spec,{id:'vice-nebula'}).group,missionSurfaceColors=[];
+ missionWorld.traverse(mesh=>{
+  const colors=mesh.geometry?.getAttribute?.('color');
+  if(colors)for(let i=0;i<colors.count;i++)missionSurfaceColors.push([colors.getX(i),colors.getY(i),colors.getZ(i)]);
+ });
+ assert.ok(missionSurfaceColors.some(([r,g,b])=>Math.abs(r-turquoise.r)<1e-6&&Math.abs(g-turquoise.g)<1e-6&&Math.abs(b-turquoise.b)<1e-6));
  const violetGlow=[];
  group.traverse(mesh=>{if(mesh.isMesh&&mesh.material.color?.getHexString()==='8561d7')violetGlow.push(mesh)});
  assert.ok(violetGlow.length>0);
