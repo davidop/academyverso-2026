@@ -41,6 +41,15 @@ test('strict output rejects a gold ring when the shared secondary palette is not
  const candidate={...base,features:[...base.features,{kind:'ring',count:1,finish:'gold'}]};
  await assert.rejects(requestWorldSpec(env,'a gold ring',base,async()=>response(candidate)),/gold ring palette/i);
 });
+test('strict output schema admits only the declared luminous crystal feature',async()=>{
+ const featureSchema=WORLD_SCHEMA.properties.features.items;
+ assert.ok(featureSchema.properties.kind.enum.includes('crystal'));
+ const candidate={...base,features:[...base.features,{kind:'crystal',count:3}]};
+ const spec=await requestWorldSpec(env,'luminous crystals',base,async()=>response(candidate));
+ assert.deepEqual(spec.features.at(-1),{kind:'crystal',count:3});
+ const invalid={...base,features:[...base.features,{kind:'script',count:1}]};
+ await assert.rejects(requestWorldSpec(env,'unsupported feature',base,async()=>response(invalid)));
+});
 test('reject unsafe extra fields and unsupported object types',async()=>{
  const unsafe={...base,sourceCode:'alert(1)'};
  await assert.rejects(requestWorldSpec(env,'Dangerous',base,async()=>response(unsafe)));

@@ -42,6 +42,9 @@ export function buildWorld(THREE,obj,spec,mission=null,quality='high'){
    const edge=add(new THREE.TorusGeometry(1.15,.11,6,28),new THREE.MeshBasicMaterial({color:emissive}),base);edge.rotation.x=pi/2;
   }else if(kind==='forest'){
    for(let j=0;j<6;j++){const tree=add(new THREE.ConeGeometry(.23,.85,5),std(j%2?'#57CEAB':'#53A1B6',{flatShading:true}),base);tree.position.set((rand(seed,index+j+78)-.5)*1.9,.43,(rand(seed,index+j+125)-.5)*1.9)}
+  }else if(kind==='crystal'){
+   const crystal=add(new THREE.OctahedronGeometry(.42+rand(seed,index+143)*.2,0),std(emissive,{flatShading:true,emissive,emissiveIntensity:.9}),base);
+   crystal.position.y=.42;crystal.scale.y=1.8;crystal.rotation.y=rand(seed,index+151)*pi;
   }
  }
  if(archetype==='station'){
@@ -70,7 +73,8 @@ export function buildWorld(THREE,obj,spec,mission=null,quality='high'){
   const g=sphere(size,32,24).toNonIndexed();
   const positions=g.getAttribute('position'),colors=[];
   const ocean=spec.features.some(f=>f.kind==='ocean'),ice=archetype==='ice';
-  const sea=new THREE.Color(ice?'#9CBFD5':'#0B6296');
+  const turquoiseOcean=ocean&&/turquesa|turquoise/i.test(String(obj?.description??''));
+  const sea=new THREE.Color(ice?'#9CBFD5':turquoiseOcean?primary:'#0B6296');
   for(let i=0;i<positions.count;i++){
    const x=positions.getX(i),y=positions.getY(i),z=positions.getZ(i);
    const noise=Math.sin(x*1.47+seed*.0001)*Math.cos(z*1.07)+.6*Math.sin(y*2.13-z*.52);
@@ -89,7 +93,7 @@ export function buildWorld(THREE,obj,spec,mission=null,quality='high'){
  if(['planet','terrestrial','ocean','volcanic','ice','moon'].includes(archetype)){
   for(const f of spec.features){
    const count=Math.min(f.count,4);
-   if(['volcano','floating_city','dome','forest'].includes(f.kind)){for(let i=0;i<count;i++)pillarSurface(f.kind,i+f.kind.length*10,count)}
+   if(['volcano','floating_city','dome','forest','crystal'].includes(f.kind)){for(let i=0;i<count;i++)pillarSurface(f.kind,i+f.kind.length*10,count)}
    else if(f.kind==='moon'){
     for(let i=0;i<count;i++){const body=add(sphere(.9+i*.13,12,8),std('#B8C8E2',{roughness:1}),group,true);const a=2*pi*i/count+.3;body.position.set(Math.cos(a)*size*(2.3+i*.17),Math.sin(a*2)*size*.33,Math.sin(a)*size*(2.3+i*.17))}
    }else if(f.kind==='ring')ring(size*1.45,.2,secondary,1.12,f.glow==='dawn');

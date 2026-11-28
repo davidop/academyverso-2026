@@ -100,6 +100,9 @@ test('issue 131 keeps its requested ocean, moon and ring while the declared anim
  assert.equal(ring.length,1);
  assert.equal(ring[0].material.color.getHexString(),spec.palette.secondary.slice(1).toLowerCase());
  assert.equal(clickables.length,2);
+ const seaBlue=new THREE.Color('#0B6296'),surfaceColors=[];
+ group.traverse(mesh=>{const colors=mesh.geometry?.getAttribute?.('color');if(colors)for(let i=0;i<colors.count;i++)surfaceColors.push([colors.getX(i),colors.getY(i),colors.getZ(i)])});
+ assert.ok(surfaceColors.some(([r,g,b])=>Math.abs(r-seaBlue.r)<1e-6&&Math.abs(g-seaBlue.g)<1e-6&&Math.abs(b-seaBlue.b)<1e-6));
 });
 
 test('slow-orbit animates and static WorldSpec remains still',()=>{
@@ -112,4 +115,35 @@ test('slow-orbit animates and static WorldSpec remains still',()=>{
  advanceWorldMotion(still,500);
  assert.equal(still.group.rotation.y,0);
  assert.equal(still.group.position.y,3);
+});
+
+test('issue 133 fallback and renderer preserve turquoise oceans, violet atmosphere and luminous crystals',()=>{
+ const o=object('planeta','Un planeta oceánico turquesa con ciudades flotantes, dos lunas plateadas y un anillo dorado que brilla al amanecer. Su atmósfera violeta contiene auroras y cristales luminosos.',133);
+ const spec=fallbackWorldSpec(o),features=new Map(spec.features.map(f=>[f.kind,f]));
+ assert.equal(spec.archetype,'ocean');
+ assert.ok(features.has('ocean'));
+ assert.equal(features.get('floating_city').count,2);
+ assert.equal(features.get('moon').count,2);
+ assert.deepEqual(features.get('ring'),{kind:'ring',count:1,finish:'gold',glow:'dawn'});
+ assert.ok(features.has('aurora'));
+ assert.equal(features.get('crystal').count,3);
+ assert.equal(spec.palette.primary,'#34BDB8');
+ assert.equal(spec.palette.secondary,'#D4AF37');
+ assert.equal(spec.atmosphere.color,'#8561D7');
+ const {group,clickables}=buildWorld(THREE,o,spec),crystals=[],moons=[],surfaceColors=[];
+ group.traverse(mesh=>{
+  if(mesh.isMesh&&mesh.geometry.type==='OctahedronGeometry')crystals.push(mesh);
+  if(mesh.isMesh&&mesh.geometry.type==='SphereGeometry'&&mesh.material.color?.getHexString()==='b8c8e2')moons.push(mesh);
+  const colors=mesh.geometry?.getAttribute?.('color');
+  if(colors)for(let i=0;i<colors.count;i++)surfaceColors.push([colors.getX(i),colors.getY(i),colors.getZ(i)]);
+ });
+ assert.equal(crystals.length,3);
+ assert.ok(crystals.every(mesh=>mesh.material.emissive.getHexString()==='b07cff'));
+ assert.equal(moons.length,2);
+ assert.equal(clickables.filter(mesh=>mesh.userData.poi?.kind==='floating_city').length,2);
+ const turquoise=new THREE.Color(spec.palette.primary);
+ assert.ok(surfaceColors.some(([r,g,b])=>Math.abs(r-turquoise.r)<1e-6&&Math.abs(g-turquoise.g)<1e-6&&Math.abs(b-turquoise.b)<1e-6));
+ const violetGlow=[];
+ group.traverse(mesh=>{if(mesh.isMesh&&mesh.material.color?.getHexString()==='8561d7')violetGlow.push(mesh)});
+ assert.ok(violetGlow.length>0);
 });

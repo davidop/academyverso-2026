@@ -1,6 +1,6 @@
 // WorldSpecV1: deterministic, declarative, no generated code or external asset URLs.
 export const TYPES=['planeta','estrella','luna','agujero-negro','estacion','asteroide'];
-export const FEATURES=['ocean','volcano','floating_city','moon','dome','ring','craters','satellite','aurora','forest'];
+export const FEATURES=['ocean','volcano','floating_city','moon','dome','ring','craters','satellite','aurora','forest','crystal'];
 export const ARCHETYPES=['terrestrial','ocean','volcanic','ice','star','moon','station','asteroid','black_hole'];
 const HEX=/^#[0-9a-fA-F]{6}$/;
 const GOLD='#D4AF37';
@@ -24,15 +24,18 @@ export function fallbackWorldSpec(obj){
  add('satellite',/nave|dron|orbital|antena/.test(description),2);
  add('aurora',/aurora|atmosfera violeta|neon/.test(description));
  add('forest',/bosque|vegetacion|selva|arbol/.test(description),2);
+ add('crystal',/cristal|crystal/.test(description),/cristales|crystals/.test(description)?3:1);
  if(type==='planeta'&&!features.length)features.push({kind:'ocean',count:1},{kind:'moon',count:1});
  if(type==='luna'&&!features.length)features.push({kind:'craters',count:4});
  if(type==='estacion'&&!features.length)features.push({kind:'satellite',count:2});
  if(type==='agujero-negro')features.splice(0,features.length,{kind:'ring',count:3});
  if(type==='estrella')features.splice(0,features.length,{kind:'aurora',count:1});
  const archetype=type==='planeta'?(/hielo|glaciar|nieve/.test(description)?'ice':features.some(f=>f.kind==='volcano')?'volcanic':features.some(f=>f.kind==='ocean')?'ocean':'terrestrial'):({estrella:'star',luna:'moon',estacion:'station',asteroide:'asteroid','agujero-negro':'black_hole'})[type];
- const primary=/rojo|carmesi/.test(description)?'#DB626E':/verde|bosque/.test(description)?'#58B58C':p[0];
+ const primary=/turquesa|turquoise/.test(description)?'#34BDB8':/rojo|carmesi/.test(description)?'#DB626E':/verde|bosque/.test(description)?'#58B58C':p[0];
  const secondary=ringFinish?GOLD:p[1];
- return {schemaVersion:1,seed,archetype,palette:{primary,secondary,emissive:p[2]},features:features.slice(0,12),atmosphere:{color:secondary,intensity:type==='planeta'?0.45:0.25},animation:'static'};
+ const emissive=/cristal|crystal/.test(description)&&/luminos|luminous/.test(description)?'#B07CFF':p[2];
+ const atmosphereColor=/violeta|violet|purple/.test(description)?'#8561D7':secondary;
+ return {schemaVersion:1,seed,archetype,palette:{primary,secondary,emissive},features:features.slice(0,12),atmosphere:{color:atmosphereColor,intensity:type==='planeta'?0.45:0.25},animation:'static'};
 }
 export function validateWorldSpec(value){
  const x=typeof value==='string'?JSON.parse(value):value;
