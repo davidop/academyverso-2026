@@ -33,9 +33,13 @@ test('strict output schema permits only the gold finish on a ring',async()=>{
  const featureSchema=WORLD_SCHEMA.properties.features.items;
  assert.deepEqual(featureSchema.properties.finish.enum,['gold']);
  assert.ok(!featureSchema.required.includes('finish'));
- const candidate={...base,features:[...base.features,{kind:'ring',count:1,finish:'gold'}]};
+ const candidate={...base,palette:{...base.palette,secondary:'#D4AF37'},features:[...base.features,{kind:'ring',count:1,finish:'gold'}]};
  const spec=await requestWorldSpec(env,'a gold ring',base,async()=>response(candidate));
  assert.deepEqual(spec.features.at(-1),{kind:'ring',count:1,finish:'gold'});
+});
+test('strict output rejects a gold ring when the shared secondary palette is not gold',async()=>{
+ const candidate={...base,features:[...base.features,{kind:'ring',count:1,finish:'gold'}]};
+ await assert.rejects(requestWorldSpec(env,'a gold ring',base,async()=>response(candidate)),/gold ring palette/i);
 });
 test('reject unsafe extra fields and unsupported object types',async()=>{
  const unsafe={...base,sourceCode:'alert(1)'};

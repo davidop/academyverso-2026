@@ -67,15 +67,22 @@ test('persisted factory WorldSpec drives actual geometry instead of description 
  assert.ok(stats(actual.group).meshes>stats(legacy.group).meshes);
 });
 
-test('a dawn ring spec renders an additional golden halo around the ring',()=>{
+test('a dawn ring glow is limited to the dawn phase and uses the shared secondary palette',()=>{
  const o=object('planeta','Planeta oceánico con un anillo dorado que brilla al amanecer',130);
  const spec=fallbackWorldSpec(o),ring=spec.features.find(f=>f.kind==='ring');
  assert.equal(ring.glow,'dawn');
+ assert.equal(spec.palette.secondary,'#D4AF37');
  const {group}=buildWorld(THREE,o,spec);
  const rings=[];group.traverse(x=>{if(x.isMesh&&x.geometry.type==='TorusGeometry')rings.push(x)});
  assert.equal(rings.length,2);
- assert.ok(rings.some(x=>x.material.opacity>.5&&x.material.color.getHexString()==='d4af37'));
- assert.ok(rings.some(x=>x.material.opacity<.4&&x.material.color.getHexString()==='ffcc66'));
+ assert.ok(rings.some(x=>x.material.opacity>.5&&x.material.color.getHexString()===spec.palette.secondary.slice(1).toLowerCase()));
+ const [aura]=group.userData.dawnGlows;
+ assert.equal(aura.material.opacity,0);
+ const world={animation:'static',group};
+ advanceWorldMotion(world,6000);
+ assert.ok(aura.material.opacity>0);
+ advanceWorldMotion(world,30000);
+ assert.equal(aura.material.opacity,0);
 });
 
 test('issue 131 keeps its requested ocean, moon and ring while the declared animation reaches the renderer',()=>{
@@ -84,13 +91,14 @@ test('issue 131 keeps its requested ocean, moon and ring while the declared anim
  assert.ok(features.has('ocean'));
  assert.ok(features.has('moon'));
  assert.ok(features.has('ring'));
+ assert.equal(spec.palette.secondary,'#D4AF37');
  assert.equal(spec.features.find(f=>f.kind==='ring').finish,'gold');
  assert.equal(spec.animation,'static');
  const {group,clickables}=buildWorld(THREE,o,spec);
  assert.equal(group.userData.animation,spec.animation);
  const ring=[];group.traverse(x=>{if(x.isMesh&&x.geometry.type==='TorusGeometry')ring.push(x)});
  assert.equal(ring.length,1);
- assert.equal(ring[0].material.color.getHexString(),'d4af37');
+ assert.equal(ring[0].material.color.getHexString(),spec.palette.secondary.slice(1).toLowerCase());
  assert.equal(clickables.length,2);
 });
 

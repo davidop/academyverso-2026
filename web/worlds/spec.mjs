@@ -3,6 +3,7 @@ export const TYPES=['planeta','estrella','luna','agujero-negro','estacion','aste
 export const FEATURES=['ocean','volcano','floating_city','moon','dome','ring','craters','satellite','aurora','forest'];
 export const ARCHETYPES=['terrestrial','ocean','volcanic','ice','star','moon','station','asteroid','black_hole'];
 const HEX=/^#[0-9a-fA-F]{6}$/;
+const GOLD='#D4AF37';
 const plain=x=>String(x??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 export function numberHash(input){let h=2166136261;for(const c of String(input)){h^=c.charCodeAt(0);h=Math.imul(h,16777619)}return h>>>0}
 const palettes=[['#277FBA','#B57FF5','#4AD6F0'],['#4F9D96','#8FCBFF','#F5A5CA'],['#B76D6E','#F2C486','#E18D6F'],['#758BCC','#EAA1F8','#79F2DD'],['#A7B3C9','#F5D38B','#FA86B4'],['#6A9FC5','#B2DBEE','#DB9CF6']];
@@ -30,7 +31,8 @@ export function fallbackWorldSpec(obj){
  if(type==='estrella')features.splice(0,features.length,{kind:'aurora',count:1});
  const archetype=type==='planeta'?(/hielo|glaciar|nieve/.test(description)?'ice':features.some(f=>f.kind==='volcano')?'volcanic':features.some(f=>f.kind==='ocean')?'ocean':'terrestrial'):({estrella:'star',luna:'moon',estacion:'station',asteroide:'asteroid','agujero-negro':'black_hole'})[type];
  const primary=/rojo|carmesi/.test(description)?'#DB626E':/verde|bosque/.test(description)?'#58B58C':p[0];
- return {schemaVersion:1,seed,archetype,palette:{primary,secondary:p[1],emissive:p[2]},features:features.slice(0,12),atmosphere:{color:p[1],intensity:type==='planeta'?0.45:0.25},animation:'static'};
+ const secondary=ringFinish?GOLD:p[1];
+ return {schemaVersion:1,seed,archetype,palette:{primary,secondary,emissive:p[2]},features:features.slice(0,12),atmosphere:{color:secondary,intensity:type==='planeta'?0.45:0.25},animation:'static'};
 }
 export function validateWorldSpec(value){
  const x=typeof value==='string'?JSON.parse(value):value;
@@ -39,6 +41,7 @@ export function validateWorldSpec(value){
  if(x.schemaVersion!==1||!Number.isSafeInteger(x.seed)||x.seed<0||x.seed>4294967295||!ARCHETYPES.includes(x.archetype))throw Error('Invalid metadata');
  if(!x.palette||Object.keys(x.palette).some(k=>!['primary','secondary','emissive'].includes(k))||!['primary','secondary','emissive'].every(k=>HEX.test(x.palette[k])))throw Error('Invalid palette');
  if(!Array.isArray(x.features)||x.features.length>12)throw Error('Invalid feature array');
+ if(x.features.some(f=>f?.kind==='ring'&&f.finish==='gold')&&x.palette.secondary.toUpperCase()!==GOLD)throw Error('Invalid gold ring palette');
  // A ring may opt into a dawn halo; keep all render effects finite and explicit.
  for(const f of x.features){
   const keys=f?.kind==='ring'?['kind','count','glow','finish']:['kind','count'];

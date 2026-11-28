@@ -1,6 +1,6 @@
 # Planet Factory gate for demo issues #130 and #131
 Objective: make the user-requested visuals representable and rendered without weakening the review gate.
-Branch: `codex/planet-factory-gate-130-131` | Delivery: `ask-on-risk` | Runner: Node.js `node --test` plus browser validation after publication.
+Branch: `codex/planet-factory-review-alignment-latest` | Delivery: `ask-on-risk` | Runner: Node.js `node --test` plus browser validation after publication.
 
 ## Specs
 
@@ -17,6 +17,8 @@ User request: “cuando veas que están funcionando y ya se han creado y arregla
 
 - T1 — S1-S3; inline; partial; Risk: item 3 (WorldSpec is consumed by the factory, worker, and renderer), item 5 (GitHub Actions reopen trigger/state transition), item 6 (existing tests did not cover the renderer output for these visuals); local work-unit commit `c88b54e0aa45e94c90676dc011892b4bfc949bf0`; PR #132. Live issue progression and production rendering remain pending after user-authorized merge/deployment.
 
+
+- T2 — S1-S3; inline; partial; Risk: item 5 (GitHub Actions workflow/review gate and issue state progression). Diagnose semantic review rejections after merged PR #132; implement palette-consistent gold and dawn-only glow behavior; update prompts and compiled workflow locks without weakening review/publication guards; local checks and independent Actions review pass. Actual live gate/page validation remains post-merge; commit identity is recorded in L10.
 ## Log
 
 ### L1 — Original user request
@@ -55,5 +57,10 @@ The targeted design/renderer/contract tests passed 25/25 before reopen support. 
 - Cannot run the issue-triggered candidate workflow against the real issues from this draft: the live workflow definition comes from the default branch and the issues are currently open/held, not newly reopened. The available GitHub connector exposes no workflow-dispatch operation. No main change, merge, issue close/reopen, D1 write, or deployment was performed.
 - The GitHub PR body cross-references #130/#131 and documents current limits. Actual gate progression and D1-backed browser confirmation remain pending a separate decision to merge/deploy; issue state stays untouched meanwhile.
 
-## Next
-Wait for David's review and the user's separate merge/deployment decision. Only after that, replay the held issues through the gate using an approved event, then verify their rendered worlds against production D1-backed data. Do not modify main directly or merge/deploy on the user's behalf. Local fixture rendering is verified, but live issue progression and production page validation remain pending. Keep the Project/Issue Types PRD out of this feature.
+### L8 — User resumed live validation (2026-11-28)
+
+### L9 — Root cause and local fix (2026-11-28)
+The live #131 run also produced a semantic review rejection: gold ring color did not follow palette.secondary; reviewer additionally called out slow-orbit but the issue never requested it and the live app already implements declared slow-orbit. Root cause for #130: renderer overrode the shared palette and created an unconditional static dawn aura; the build instructions did not define the gold-palette/dawn-only contracts. Root cause for #131: the review prompt did not direct the agent to inspect animation.mjs/app.js, so it missed existing motion behavior. Kept contract.mjs exact-hash/approve/no-findings gate fail-closed. Added renderer/spec validation and temporal glow behavior with tests, updated build/review prompts and recompiled their lock files with the exact checked-in gh-aw v1.2.3 compiler (download SHA-256 verified). Corrected the D1 integration test fixture to keep its gold ring consistent with shared palette. Moved the follow-up worktree onto merged main d80442772948b1763b25c7e2976436b2a0336f01; origin/main was stale before fetch. Full Node test suite now passes 143/143; worker checks, syntax checks, workflow compilation validation, and diff whitespace check pass. Do not change main or trigger additional live issue transitions; public website cannot show new D1 data until PR merge/publish, which remains human-owned.
+
+### L10 — Independent Actions verification (2026-11-28)
+Independent read-only verifier found no code-level blocker. It confirmed S3 scope, #130 palette/dawn behavior, #131 declared animation behavior, preserved exact-hash/approve/zero-findings and publish gates, and retained prompt qualifiers. In fresh scratch copies, candidate tests passed 143/143 and baseline tests passed 142/142; worker checks, syntax checks, `git diff --check`, and gh-aw v1.2.3 validation passed. Non-finite motion time safely yields zero glow. Live Actions replay and production-site acceptance remain unverified and require merging/publishing, which is not performed here. The follow-up source commit will be recorded here once created.
