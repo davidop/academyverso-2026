@@ -2,11 +2,20 @@ name: Planet Factory C
 on:
   workflow_dispatch:
     inputs:
+      mode:
+        description: Run a synthetic fixture or replay one existing open cosmic-object issue
+        type: choice
+        options: [fixture, replay]
+        default: fixture
       fixture:
         description: Synthetic proposal
         type: choice
         options: [valid, unsupported, reject]
         default: valid
+      issue_number:
+        description: Existing open cosmic-object issue number (required for replay mode)
+        type: string
+        required: false
   issues:
     types: [opened, reopened]
 permissions:
@@ -16,13 +25,16 @@ permissions:
   pull-requests: read
   issues: read
 concurrency:
-  group: planet-factory-${{ github.event.issue.number || github.run_id }}
+  group: planet-factory-${{ inputs.mode == 'replay' && inputs.issue_number || github.event.issue.number || github.run_id }}
   cancel-in-progress: false
+env:
+  REPLAY_ISSUE_NUMBER: ${{ inputs.mode == 'replay' && inputs.issue_number || '' }}
 jobs:
   prepare:
     outputs:
       admission: ${{ steps.proposal.outputs.admission }}
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'issues' && vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true' && !github.event.issue.pull_request && (github.event.action == 'opened' || (github.event.action == 'reopened' && contains(github.event.issue.labels.*.name, 'planet:held'))) && contains(github.event.issue.body, '### Tipo de objeto') && contains(github.event.issue.body, '### Alias del explorador') && contains(github.event.issue.body, '### Nombre del objeto') && contains(github.event.issue.body, '### Descripción creativa'))
+      replay_admitted: ${{ steps.stage_admission.outputs.replay_admitted }}
+    if: (github.event_name == 'workflow_dispatch' && (inputs.mode == 'fixture' || (inputs.mode == 'replay' && vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true' && inputs.issue_number != ''))) || (github.event_name == 'issues' && vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true' && !github.event.issue.pull_request && (github.event.action == 'opened' || (github.event.action == 'reopened' && contains(github.event.issue.labels.*.name, 'planet:held'))) && contains(github.event.issue.body, '### Tipo de objeto') && contains(github.event.issue.body, '### Alias del explorador') && contains(github.event.issue.body, '### Nombre del objeto') && contains(github.event.issue.body, '### Descripción creativa'))
     permissions:
       contents: read
       issues: write
@@ -33,6 +45,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Stage admission
+        id: stage_admission
         env:
           GH_TOKEN: ${{ github.token }}
         run: node experiments/planet-factory-c/stages.mjs stage planet:admission
@@ -153,7 +166,7 @@ jobs:
       - run: echo "Candidate validated; live publication requires separate App job" >> "$GITHUB_STEP_SUMMARY"
   publish:
     needs: gate-review
-    if: github.event_name == 'issues' && vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true'
+    if: (github.event_name == 'issues' && vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true') || (github.event_name == 'workflow_dispatch' && inputs.mode == 'replay' && vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true' && inputs.issue_number != '')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -194,7 +207,7 @@ jobs:
         run: node experiments/planet-factory-c/stages.mjs publish
   terminal:
     needs: [prepare, design, gate-brief, construct, gate-spec, review, gate-review, publish]
-    if: always() && github.event_name == 'issues' && vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true' && needs.prepare.result != 'skipped' && needs.publish.result != 'success'
+    if: always() && ((github.event_name == 'issues' && vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true') || (github.event_name == 'workflow_dispatch' && inputs.mode == 'replay' && vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true' && inputs.issue_number != '' && needs.prepare.outputs.replay_admitted == 'true')) && needs.prepare.result != 'skipped' && needs.publish.result != 'success'
     permissions:
       contents: read
       issues: write

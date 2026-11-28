@@ -1,7 +1,9 @@
-import {readFileSync} from 'node:fs';
+import {readFileSync,writeFileSync,mkdirSync,appendFileSync} from 'node:fs';
+import {dirname} from 'node:path';
 import {hash,brief,spec,review,read} from './contract.mjs';
 import {parseIssue,parseTriagedIssue,TRIAGE_MARKER,hasTriageMarker} from '../../worker/src/validation.mjs';
-export const STAGES=['planet:admission','planet:design','planet:build','planet:review','planet:held','planet:rejected','planet:ready'];
+import {parseReplayIssueNumber,validateReplayTarget,canMarkReplayHeld,STAGE_LABELS} from './replay.mjs';
+export const STAGES=STAGE_LABELS;
 const next={
  'planet:admission':['planet:design','planet:held','planet:rejected'],
  'planet:design':['planet:build','planet:held','planet:rejected'],
@@ -63,17 +65,37 @@ async function applyLabel(api,path,labels,target,options){
  await api('POST',path+'/labels',{labels:[plan.add]});
  for(const n of plan.remove)await api('DELETE',path+'/labels/'+encodeURIComponent(n),null,true);
 }
+export async function admitReplayIssue(issue,api,snapshotPath='planet-input/replay/issue.json'){
+ validateReplayTarget(issue);
+ const labels=issue.labels.map(label=>typeof label==='string'?label:label.name);
+ mkdirSync(dirname(snapshotPath),{recursive:true});
+ writeFileSync(snapshotPath,JSON.stringify(issue,null,2)+'\n');
+ await applyLabel(api,'/issues/'+issue.number,labels,'planet:admission',{});
+ return issue;
+}
 if(process.argv[1]&&import.meta.url===new URL('file://'+process.argv[1]).href){
  const [command,target]=process.argv.slice(2);
- if(process.env.GITHUB_EVENT_NAME!=='issues'){console.log('Preview only; no GitHub label or publication write');}
+ const eventName=process.env.GITHUB_EVENT_NAME;
+ const replayNumber=eventName==='workflow_dispatch'&&process.env.REPLAY_ISSUE_NUMBER?parseReplayIssueNumber(process.env.REPLAY_ISSUE_NUMBER):null;
+ if(eventName!=='issues'&&!replayNumber){console.log('Preview only; no GitHub label or publication write');}
  else{
-  const event=JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH,'utf8'));
-  if(!['opened','reopened'].includes(event.action)||event.issue?.pull_request)throw Error('Not a cosmic issue opened or reopened event');
-  const no=event.issue.number,path='/issues/'+no;
+  const event=eventName==='issues'?JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH,'utf8')):null;
+  if(eventName==='issues'&&(!['opened','reopened'].includes(event.action)||event.issue?.pull_request))throw Error('Not a cosmic issue opened or reopened event');
+  const action=eventName==='issues'?event.action:'replay';
+  const no=eventName==='issues'?event.issue.number:replayNumber,path='/issues/'+no;
+  if(!Number.isSafeInteger(no)||no<1)throw Error('Invalid issue event');
   const api=apiFactory(process.env.GH_TOKEN,process.env.GITHUB_REPOSITORY,no);
   const issue=await api('GET',path),labels=issue.labels.map(x=>x.name);
-  if(issue.state!=='open'){if(command==='publish')throw Error('Issue closed');}
-  else if(command==='stage')await applyLabel(api,path,labels,target,{allowHeldRetry:event.action==='reopened'});
+  if(action==='replay'&&command==='stage'&&target==='planet:admission'){
+   await admitReplayIssue(issue,api);
+   if(process.env.GITHUB_OUTPUT)appendFileSync(process.env.GITHUB_OUTPUT,'replay_admitted=true\n');
+  }
+  else if(issue.state!=='open'){if(command==='publish')throw Error('Issue closed');}
+  else if(action==='replay'&&command==='stage'&&target==='planet:held'&&!canMarkReplayHeld(issue)){console.log('Replay was not admitted into an active stage; issue left unchanged');}
+  else if(command==='stage'){
+   await applyLabel(api,path,labels,target,{allowHeldRetry:action==='reopened'});
+   if(action==='replay'&&target==='planet:admission'&&process.env.GITHUB_OUTPUT)appendFileSync(process.env.GITHUB_OUTPUT,'replay_admitted=true\n');
+  }
   else if(command==='publish'){
    if(process.env.APP_BOT!==process.env.EXPECTED_BOT||!process.env.APP_BOT?.endsWith('[bot]'))throw Error('Wrong publication App');
    if(labels.includes('planet:ready')||!labels.includes('planet:review'))throw Error('Not in publishable state');
