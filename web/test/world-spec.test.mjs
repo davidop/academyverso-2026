@@ -49,7 +49,9 @@ test('ring glow is a closed optional value and cannot be attached to another fea
 test('a gold ring is represented and validated as a closed ring finish',()=>{
  const spec=fallbackWorldSpec({...world,description:'Planeta oceánico con una luna plateada y un anillo dorado'});
  assert.equal(spec.features.find(f=>f.kind==='ring').finish,'gold');
+ assert.equal(spec.palette.secondary,'#D4AF37');
  assert.deepEqual(validateWorldSpec(spec),spec);
+ assert.throws(()=>validateWorldSpec({...spec,palette:{...spec.palette,secondary:'#B57FF5'}}),/gold ring palette/i);
  assert.throws(()=>validateWorldSpec({...spec,features:[{kind:'ring',count:1,finish:'chrome'}]}));
  assert.throws(()=>validateWorldSpec({...spec,features:[{kind:'ocean',count:1,finish:'gold'}]}));
 });

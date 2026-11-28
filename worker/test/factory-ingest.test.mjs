@@ -22,7 +22,8 @@ function setup(){
 }
 function makeEvent(n=42,issueData=data){
  const body=issueBody(issueData),proposal=prepareProposal({action:'opened',issue:{number:n,state:'open',body}});
- const value={...fallbackWorldSpec({issue_number:n,...issueData}),palette:{primary:'#AA12EF',secondary:'#FFCC00',emissive:'#112233'}};
+ const fallback=fallbackWorldSpec({issue_number:n,...issueData});
+ const value={...fallback,palette:{primary:'#AA12EF',secondary:fallback.features.some(f=>f.kind==='ring'&&f.finish==='gold')?'#D4AF37':'#FFCC00',emissive:'#112233'}};
  const raw=JSON.stringify(value,null,2)+'\n',bytes=Buffer.from(raw),digest=createHash('sha256').update(bytes).digest('hex');
  const design={decision:'accept',concept:issueData.description,requirements:['preservar los detalles de diseño']};
  const pub=publication(proposal,design,{value,bytes,digest},{decision:'approve',spec_sha256:digest,findings:[]},body);
