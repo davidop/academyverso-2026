@@ -25,8 +25,8 @@ Branch: `codex/planet-factory-133-ocean-mission` | Delivery: `ask-on-risk` | Tes
 - Acceptance: do not implement the separate GitHub Projects / Issue Types concept. Do not modify `main` directly. Preserve the pre-existing dirty task log in this worktree.
 
 ## Tasks
-- T1 — S1 — Inline — Complete (local) — Commit: pending. Add an auditable, issue-bound replay entry and route it through existing gates with per-issue serialization and idempotency.
-- T2 — S3 — Inline — Complete (local) — Commit: pending. Add regression tests and document replay eligibility and label lifecycle.
+- T1 — S1 — Inline — Complete (local) — Commit: `8bc3d67`. Add an auditable, issue-bound replay entry and route it through existing gates with per-issue serialization and idempotency.
+- T2 — S3 — Inline — Complete (local) — Commit: `8bc3d67`. Add regression tests and document replay eligibility and label lifecycle.
 - T3 — S2 — Inline — Pending external authorization — Commit: pending. Run eligible issues through the real GH AW pipeline and verify published objects in the rendered site; stop before remote mutations until the authorized credential/session is explicit.
 
 ## Log
@@ -40,3 +40,4 @@ Branch: `codex/planet-factory-133-ocean-mission` | Delivery: `ask-on-risk` | Tes
 - L8 (2026-11-28): Updated README with replay eligibility and the existing label lifecycle. `cosmic-object` remains persistent classification; one `planet:*` stage label is the state projection, while needs/artifacts sequence the DAG. #120 and #124 exceed the 280-character description limit and must not be edited or routed around validation without further authorization.
 - L9 (2026-11-28): Risk: item 5 (manual replay expands CI workflow dispatch into controlled issue writes and trusted publication). RDD mode is explicitly off; no native review lifecycle is started. Independent CI/CD verifier still required. Live replays and rendered-site validation remain pending: GitHub workflow_dispatch configuration must be on the default branch, and no GitHub authenticated session or remote mutation has been used in this turn.
 - L10 (2026-11-28): Independent CI/CD verifier found no reproducible code-level blocker by inspection, but its scratch-copy probes were unverified because copied inputs omitted imported project files (first `web/worlds/spec.mjs`, then `worker/src/worldgen/factory.mjs`). No GitHub access or repository edits occurred. The verifier's scratch directory remains because the local terminal policy rejected the parent's recursive cleanup command after confirming the path was inside the user temp directory.
+- L11 (2026-11-28): Local work-unit commit `8bc3d67` records the replay implementation, regression tests, and documentation on `codex/planet-factory-133-ocean-mission`; it does not update or push `main`. T3 remains pending remote authorization and live website validation.
