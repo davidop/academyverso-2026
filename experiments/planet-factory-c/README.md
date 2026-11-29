@@ -30,6 +30,10 @@ El constructor produce datos declarativos, no JavaScript. El publicador verifica
 
 ## Preparar y ensayar
 
+### Verificación Playwright de visibilidad
+
+Instalar las dependencias ya declaradas en `presentation/package.json` con `npm install --prefix presentation --no-save --package-lock=false`. `node presentation/planet-factory-site-smoke.mjs --fixture` inicia un servidor local del sitio, sustituye la API por 16 objetos deterministas y verifica que el objeto más antiguo también aparece en las tarjetas y abre el enlace al Issue. Tras publicar un Issue real, `node presentation/planet-factory-site-smoke.mjs --issue=NUMERO` verifica en el sitio desplegado que el Issue tiene tarjeta visible y que el detalle enlaza al Issue correcto. Para una URL de despliegue distinta, establecer `PLANET_FACTORY_SITE_URL`. La API y la escena admiten hasta 200 registros; el listado muestra hasta ese mismo límite y no se ha encontrado un segundo universo/ruta de overflow.
+
 CI recompila con gh-aw v1.2.3 los tres locks y el lock legacy con selector, y copia el coordinador fuente a `.github/workflows/planet-factory-c.yml`; genera un artefacto de preview para inspección. Las versiones auténticas ya están incorporadas en la rama. Ante cambios de fuentes, recompilar y revisar la actualización; no editar locks a mano. Confirmar nombres de artefactos, permisos y secretos de workflow_call. En un repo aislado, registrar workflows en default branch y ejecutar manualmente fixtures valid, unsupported, reject; las fixtures NO escriben Issues/D1. El modo replay requiere la variable `ACADEMYVERSO_PLANET_FACTORY_ENABLED=true` y publica solo tras el mismo gate y la App confiable. Comprobar resolución de modelo, decisión nativa, proveedor Copilot para Claude/Codex, render, créditos y tiempos. Los reintentos parciales no reutilizan artefactos de otro run_attempt; repetir ejecución completa. Los tests de contrato no prueban inferencia real.
 
 ## Activación posterior (no activar todavía)
