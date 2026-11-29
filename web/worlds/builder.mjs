@@ -63,7 +63,6 @@ export function buildWorld(THREE,obj,spec,mission=null,quality='high'){
   add(new THREE.IcosahedronGeometry(size,3),new THREE.MeshBasicMaterial({color:primary}),group,true);
   glow(size*1.21,emissive,.13);glow(size*1.5,secondary,.075);
   const starLight=new THREE.PointLight(primary,400,75);group.add(starLight);
-  ring(size*1.13,.08,secondary,.6);
  }else if(archetype==='asteroid'){
   const geom=new THREE.IcosahedronGeometry(size,1),p=geom.attributes.position;
   for(let i=0;i<p.count;i++){const n=1+(rand(seed,i%15+4)-.5)*.31;p.setXYZ(i,p.getX(i)*n,p.getY(i)*n,p.getZ(i)*n)}
