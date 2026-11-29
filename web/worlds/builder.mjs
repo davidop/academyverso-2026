@@ -57,7 +57,7 @@ export function buildWorld(THREE,obj,spec,mission=null,quality='high'){
   add(sphere(size*.25,20,12),new THREE.MeshBasicMaterial({color:primary}),group,true);
  }else if(archetype==='black_hole'){
   add(sphere(size*.82,28,20),std('#03040D',{metalness:.1,roughness:1}),group,true);
-  for(let j=0;j<3;j++)ring(size*(1.18+j*.32),.18+j*.035,j%2?primary:emissive,1.08+j*.16);
+  for(let j=0;j<3;j++)ring(size*(1.18+j*.32),.18+j*.035,secondary,1.08+j*.16);
   glow(size*1.05,emissive,.14);
  }else if(archetype==='star'){
   add(new THREE.IcosahedronGeometry(size,3),new THREE.MeshBasicMaterial({color:primary}),group,true);

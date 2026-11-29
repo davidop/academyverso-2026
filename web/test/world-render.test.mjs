@@ -85,6 +85,15 @@ test('a dawn ring glow is limited to the dawn phase and uses the shared secondar
  assert.equal(aura.material.opacity,0);
 });
 
+test('black hole accretion rings use the shared secondary palette',()=>{
+ const o=object('agujero-negro','A black hole with three accretion rings',112);
+ const spec={...fallbackWorldSpec(o),palette:{primary:'#123456',secondary:'#FABC12',emissive:'#654321'}};
+ const {group}=buildWorld(THREE,o,spec);
+ const rings=[];group.traverse(x=>{if(x.isMesh&&x.geometry.type==='TorusGeometry')rings.push(x)});
+ assert.equal(rings.length,3);
+ assert.ok(rings.every(x=>x.material.color.getHexString()===spec.palette.secondary.slice(1).toLowerCase()));
+});
+
 test('issue 131 keeps its requested ocean, moon and ring while the declared animation reaches the renderer',()=>{
  const o=object('planeta','Planeta oceánico con una luna plateada y un anillo dorado',131);
  const spec=fallbackWorldSpec(o),features=new Set(spec.features.map(f=>f.kind));
