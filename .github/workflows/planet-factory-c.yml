@@ -34,7 +34,7 @@ jobs:
     outputs:
       admission: ${{ steps.proposal.outputs.admission }}
       replay_admitted: ${{ steps.stage_admission.outputs.replay_admitted }}
-    if: (github.event_name == 'workflow_dispatch' && (inputs.mode == 'fixture' || (inputs.mode == 'replay' && vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true' && inputs.issue_number != ''))) || (github.event_name == 'issues' && vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true' && !github.event.issue.pull_request && (github.event.action == 'opened' || (github.event.action == 'reopened' && contains(github.event.issue.labels.*.name, 'planet:held'))) && contains(github.event.issue.body, '### Tipo de objeto') && contains(github.event.issue.body, '### Alias del explorador') && contains(github.event.issue.body, '### Nombre del objeto') && contains(github.event.issue.body, '### Descripción creativa'))
+    if: (github.event_name == 'workflow_dispatch' && (inputs.mode == 'fixture' || (inputs.mode == 'replay' && github.ref == 'refs/heads/main' && vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true' && inputs.issue_number != ''))) || (github.event_name == 'issues' && vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true' && !github.event.issue.pull_request && (github.event.action == 'opened' || (github.event.action == 'reopened' && contains(github.event.issue.labels.*.name, 'planet:held'))) && contains(github.event.issue.body, '### Tipo de objeto') && contains(github.event.issue.body, '### Alias del explorador') && contains(github.event.issue.body, '### Nombre del objeto') && contains(github.event.issue.body, '### Descripción creativa'))
     permissions:
       contents: read
       issues: write
@@ -166,7 +166,7 @@ jobs:
       - run: echo "Candidate validated; live publication requires separate App job" >> "$GITHUB_STEP_SUMMARY"
   publish:
     needs: gate-review
-    if: (github.event_name == 'issues' && vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true') || (github.event_name == 'workflow_dispatch' && inputs.mode == 'replay' && vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true' && inputs.issue_number != '')
+    if: (github.event_name == 'issues' && vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true') || (github.event_name == 'workflow_dispatch' && inputs.mode == 'replay' && github.ref == 'refs/heads/main' && vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true' && inputs.issue_number != '')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -207,7 +207,7 @@ jobs:
         run: node experiments/planet-factory-c/stages.mjs publish
   terminal:
     needs: [prepare, design, gate-brief, construct, gate-spec, review, gate-review, publish]
-    if: always() && ((github.event_name == 'issues' && vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true') || (github.event_name == 'workflow_dispatch' && inputs.mode == 'replay' && vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true' && inputs.issue_number != '' && needs.prepare.outputs.replay_admitted == 'true')) && needs.prepare.result != 'skipped' && needs.publish.result != 'success'
+    if: always() && ((github.event_name == 'issues' && vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true') || (github.event_name == 'workflow_dispatch' && inputs.mode == 'replay' && github.ref == 'refs/heads/main' && vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true' && inputs.issue_number != '' && needs.prepare.outputs.replay_admitted == 'true')) && needs.prepare.result != 'skipped' && needs.publish.result != 'success'
     permissions:
       contents: read
       issues: write

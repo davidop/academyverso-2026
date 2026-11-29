@@ -24,6 +24,19 @@ test('review must approve exact hash and contain no findings',()=>{
  assert.throws(()=>review({decision:'reject',spec_sha256:h,findings:[]},h));
  assert.throws(()=>review({decision:'approve',spec_sha256:h,findings:['missing moon']},h));
 });
+test('replay writes require default-branch dispatch and the generated coordinator stays in sync',()=>{
+ const source=readFileSync(new URL('./coordinator.yml',import.meta.url),'utf8');
+ const generated=readFileSync(new URL('../../.github/workflows/planet-factory-c.yml',import.meta.url),'utf8');
+ assert.equal(generated,source);
+ const jobs=[...source.matchAll(/^  ([a-z][\w-]*):\r?$/gm)];
+ const jobBlock=name=>{
+  const index=jobs.findIndex(match=>match[1]===name);
+  assert.notEqual(index,-1,`missing ${name} job`);
+  return source.slice(jobs[index].index,jobs[index+1]?.index);
+ };
+ for(const name of ['prepare','publish','terminal'])
+  assert.match(jobBlock(name),/inputs\.mode == 'replay'.*github\.ref == 'refs\/heads\/main'/,`${name} must reject replay from a non-default ref`);
+});
 
 import {prepareProposal,prepareReplayProposal} from './prepare.mjs';
 import {labelPlan,publication} from './stages.mjs';
