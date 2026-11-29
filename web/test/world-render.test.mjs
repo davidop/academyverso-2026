@@ -41,6 +41,13 @@ test('all six archetypes produce independent nonempty selectable Three.js scenes
  }
  assert.ok(new Set(snapshots.map(s=>s.meshes+'-'+Math.round(s.triangles))).size>=5);
 });
+test('a simple star without a declared ring does not render an extra torus',()=>{
+ const o=object('estrella','Una estrella circular',113),spec=fallbackWorldSpec(o);
+ assert.ok(!spec.features.some(f=>f.kind==='ring'));
+ const {group}=buildWorld(THREE,o,spec),rings=[];
+ group.traverse(x=>{if(x.isMesh&&x.geometry.type==='TorusGeometry')rings.push(x)});
+ assert.equal(rings.length,0);
+});
 test('description creates selectable cities, volcanoes and domes, not just recolored spheres',()=>{
  const o=object('planeta','Planeta con ciudades flotantes, volcanes, cúpulas y tres lunas',25);
  const {group,clickables}=buildWorld(THREE,o,fallbackWorldSpec(o));
