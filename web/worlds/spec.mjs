@@ -1,6 +1,6 @@
 // WorldSpecV1: deterministic, declarative, no generated code or external asset URLs.
 export const TYPES=['planeta','estrella','luna','agujero-negro','estacion','asteroide'];
-export const FEATURES=['ocean','volcano','floating_city','moon','dome','ring','craters','satellite','aurora','forest','crystal'];
+export const FEATURES=['ocean','volcano','floating_city','moon','dome','ring','craters','satellite','aurora','forest','crystal','abandoned_planets'];
 export const ARCHETYPES=['terrestrial','ocean','volcanic','ice','star','moon','station','asteroid','black_hole'];
 const SCALES=['small','standard','large'];
 const HEX=/^#[0-9a-fA-F]{6}$/;
@@ -31,12 +31,20 @@ export function fallbackWorldSpec(obj){
  add('craters',/crater|meteorito/.test(description),craterCount);
  add('satellite',/nave|dron|orbital|antena/.test(description),2);
  add('aurora',/aurora|atmosfera violeta|neon/.test(description));
+ const aurora=features.find(f=>f.kind==='aurora');
+ if(aurora&&/auroras? multicolores?|multicolor(?:ed)? auroras?/.test(description))aurora.glow='multicolor';
+ const bioluminescentForest=/bioluminiscen|bioluminescen/.test(description);
  add('forest',/bosque|vegetacion|selva|arbol/.test(description),2);
+ const forest=features.find(f=>f.kind==='forest');
+ if(forest&&bioluminescentForest)forest.glow='bioluminescent';
  add('crystal',/cristal|crystal/.test(description),/cristales|crystals/.test(description)?3:1);
  if(type==='planeta'&&!features.length)features.push({kind:'ocean',count:1},{kind:'moon',count:1});
  if(type==='luna'&&!features.length)features.push({kind:'craters',count:4});
  if(type==='estacion'&&!features.length)features.push({kind:'satellite',count:2});
- if(type==='agujero-negro')features.splice(0,features.length,{kind:'ring',count:3});
+ if(type==='agujero-negro'){
+  features.splice(0,features.length,{kind:'ring',count:3});
+  if(/planetas? abandonad|abandoned planets?|abandoned worlds?/.test(description))features.push({kind:'abandoned_planets',count:requestedCount(description,'(?:abandonad[oa]s?\\s+)?(?:planetas?|worlds?)',2)});
+ }
  if(type==='estrella')features.splice(0,features.length,{kind:'aurora',count:1});
  const archetype=type==='planeta'?(/hielo|glaciar|nieve/.test(description)?'ice':features.some(f=>f.kind==='volcano')?'volcanic':features.some(f=>f.kind==='ocean')?'ocean':'terrestrial'):({estrella:'star',luna:'moon',estacion:'station',asteroide:'asteroid','agujero-negro':'black_hole'})[type];
  const primary=/turquesa|turquoise/.test(description)?'#34BDB8':/rojo|carmesi/.test(description)?'#DB626E':/verde|bosque/.test(description)?'#58B58C':p[0];
@@ -58,8 +66,9 @@ export function validateWorldSpec(value){
  for(const f of x.features){
   const keys=['kind','count','glow','finish'];
   if(!f||Object.keys(f).some(k=>!keys.includes(k))||!FEATURES.includes(f.kind)||!Number.isInteger(f.count)||f.count<1||f.count>4)throw Error('Invalid feature');
-  if(Object.hasOwn(f,'glow')&&f.glow!==null&&(f.kind!=='ring'||f.glow!=='dawn'))throw Error('Invalid feature glow');
+  if(Object.hasOwn(f,'glow')&&f.glow!==null&&!((f.kind==='ring'&&f.glow==='dawn')||(f.kind==='forest'&&f.glow==='bioluminescent')||(f.kind==='aurora'&&f.glow==='multicolor')))throw Error('Invalid feature glow');
   if(Object.hasOwn(f,'finish')&&f.finish!==null&&(f.kind!=='ring'||f.finish!=='gold'))throw Error('Invalid feature finish');
+  if(f.kind==='abandoned_planets'&&x.archetype!=='black_hole')throw Error('Abandoned planets require a black-hole archetype');
  }
  if(!x.atmosphere||Object.keys(x.atmosphere).some(k=>!['color','intensity'].includes(k))||!HEX.test(x.atmosphere.color)||!Number.isFinite(x.atmosphere.intensity)||x.atmosphere.intensity<0||x.atmosphere.intensity>1)throw Error('Invalid atmosphere');
  if(!['slow-orbit','static'].includes(x.animation))throw Error('Invalid animation');

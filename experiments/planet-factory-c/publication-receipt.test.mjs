@@ -1,0 +1,101 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { sourceBodySha256, deploymentReplayKey } from './replay.mjs';
+import { publishReplayWithReceipt } from './publication-receipt.mjs';
+
+const original = 'Original held body';
+const finalBody = 'Curated body with publication marker';
+const originalHash = sourceBodySha256(original);
+const finalHash = sourceBodySha256(finalBody);
+const specHash = sourceBodySha256('approved exact spec');
+const replay = {
+  action: 'replay', featureIssue: 44, mergeSha: 'a'.repeat(40), deploymentSha: 'b'.repeat(40),
+  sourceIssue: 18, sourceBodySha256: originalHash
+};
+replay.idempotencyKey = deploymentReplayKey({ featureIssue: replay.featureIssue, mergeSha: replay.mergeSha,
+  deploymentSha: replay.deploymentSha, sourceIssue: replay.sourceIssue, sourceBodySha256: originalHash });
+const plan = { replay, originalBody: original, expectedBody: finalBody, expectedBodySha256: finalHash,
+  expectedComment: `Published\n[academyverso-factory:ready:v1]\nfactory-replay-key: ${replay.idempotencyKey}\nfactory-body-sha256: ${finalHash}\nfactory-spec-sha256: ${specHash}`,
+  specSha256: specHash };
+
+function fixture({ body = original, labels = ['cosmic-object', 'planet:review'], failAfter = null } = {}) {
+  const state = { issue: { number: 18, state: 'open', body, labels }, comments: [], calls: [], injected: false };
+  const api = async (method, path, payload) => {
+    state.calls.push({ method, path, payload });
+    let result;
+    if (method === 'GET' && path === '/issues/18') result = structuredClone(state.issue);
+    else if (method === 'GET' && path.startsWith('/issues/18/comments?')) result = structuredClone(state.comments);
+    else if (method === 'POST' && path === '/issues/18/comments') {
+      result = { id: state.comments.length + 1, user: { login: 'factory-app[bot]' }, body: payload.body };
+      state.comments.push(result);
+    } else if (method === 'PATCH' && path === '/issues/18') {
+      state.issue = { ...state.issue, ...payload };
+      result = structuredClone(state.issue);
+    } else if (method === 'POST' && path === '/issues/18/labels') {
+      state.issue.labels = [...new Set([...state.issue.labels, ...payload.labels])];
+      result = structuredClone(state.issue.labels);
+    } else if (method === 'DELETE' && path.startsWith('/issues/18/labels/')) {
+      const label = decodeURIComponent(path.split('/').at(-1));
+      state.issue.labels = state.issue.labels.filter(item => item !== label);
+      result = null;
+    } else if (method === 'PATCH' && /^\/issues\/comments\/\d+$/.test(path)) {
+      const comment = state.comments.find(item => item.id === Number(path.split('/').at(-1)));
+      comment.body = payload.body;
+      result = structuredClone(comment);
+    } else throw new Error(`Unexpected ${method} ${path}`);
+    if (!state.injected && failAfter === `${method} ${path}`) {
+      state.injected = true;
+      throw new Error('simulated lost response after external write');
+    }
+    return result;
+  };
+  return { state, api };
+}
+
+test('prepared receipt resumes exactly once after crashes following each external publication write', async () => {
+  const failures = [
+    'POST /issues/18/comments', 'PATCH /issues/18', 'POST /issues/18/labels', 'DELETE /issues/18/labels/planet%3Areview', 'PATCH /issues/comments/1',
+  ];
+  for (const failAfter of failures) {
+    const { state, api } = fixture({ failAfter });
+    await assert.rejects(publishReplayWithReceipt(api, plan, 'factory-app[bot]'), /simulated lost response/);
+    await publishReplayWithReceipt(api, plan, 'factory-app[bot]');
+    const receipts = state.comments.filter(comment => comment.body.includes('academyverso-factory-replay-receipt:v1'));
+    const worldComments = state.comments.filter(comment => comment.body === plan.expectedComment);
+    assert.equal(receipts.length, 1, `one receipt after ${failAfter}`);
+    assert.equal(worldComments.length, 1, `one publication comment after ${failAfter}`);
+    assert.match(receipts[0].body, /^state: complete$/m);
+    assert.equal(sourceBodySha256(state.issue.body), finalHash);
+    assert.ok(state.issue.labels.includes('planet:ready'));
+    assert.deepEqual(state.issue.labels.filter(label => label.startsWith('planet:')), ['planet:ready']);
+  }
+});
+
+test('duplicate completed replay is a read-only success, but tampered bodies fail closed', async () => {
+  const first = fixture();
+  await publishReplayWithReceipt(first.api, plan, 'factory-app[bot]');
+  const calls = first.state.calls.length;
+  await publishReplayWithReceipt(first.api, plan, 'factory-app[bot]');
+  assert.equal(first.state.calls.length, calls + 2, 'completed receipt is verified with reads only');
+
+  const tampered = fixture({ body: 'user edited the source' });
+  await assert.rejects(publishReplayWithReceipt(tampered.api, plan, 'factory-app[bot]'), /body hash/);
+  assert.equal(tampered.state.comments.length, 0);
+});
+
+test('terminal rejected issues cannot be resumed or relabeled ready', async () => {
+  const rejected = fixture({ labels: ['cosmic-object', 'planet:rejected'] });
+  await assert.rejects(publishReplayWithReceipt(rejected.api, plan, 'factory-app[bot]'), /terminal/);
+  assert.equal(rejected.state.comments.length, 0);
+  const alreadyReady = fixture({ labels: ['cosmic-object', 'planet:ready'] });
+  await assert.rejects(publishReplayWithReceipt(alreadyReady.api, plan, 'factory-app[bot]'), /invalid or terminal stage/);
+  assert.equal(alreadyReady.state.comments.length, 0);
+});
+
+test('a prepared receipt refuses a source body changed to neither exact original nor expected final', async () => {
+  const { state, api } = fixture({ failAfter: 'POST /issues/18/comments' });
+  await assert.rejects(publishReplayWithReceipt(api, plan, 'factory-app[bot]'), /simulated lost response/);
+  state.issue.body = 'tampered after prepared receipt';
+  await assert.rejects(publishReplayWithReceipt(api, plan, 'factory-app[bot]'), /neither original nor prepared final/);
+  assert.ok(state.comments.every(comment => !comment.body.includes('factory:ready:v1')));
+});

@@ -1,0 +1,28 @@
+name: Planet Feature Risk Gate
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+permissions:
+  contents: read
+  pull-requests: read
+  checks: read
+  id-token: none
+concurrency:
+  group: planet-feature-risk-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+jobs:
+  fail-closed-risk:
+    if: contains(github.event.pull_request.labels.*.name, 'agent-proposed')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require human review for unknown risk
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          {
+            echo "## Feature PR risk gate"
+            echo "PR #${PR_NUMBER} at ${HEAD_SHA} is unclassified until a deterministic changed-path classifier and exact required-check/review receipt are available."
+            echo "Human review is required. No merge, auto-merge, deployment, or protection change was attempted."
+            echo "Repository auto-merge is currently disabled (`allow_auto_merge: false`); keep this PR on the normal human merge path."
+          } >> "$GITHUB_STEP_SUMMARY"

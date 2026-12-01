@@ -1,7 +1,7 @@
 import {readFileSync,writeFileSync,mkdirSync,appendFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {validate} from '../../worker/src/validation.mjs';
-import {parseReplayIssueNumber,validateReplayTarget} from './replay.mjs';
+import {parseReplayIssueNumber,validateReplayTarget,validateDeploymentReplayTarget} from './replay.mjs';
 const digest=s=>createHash('sha256').update(s).digest('hex');
 // Rechazo determinista del contenido: la propuesta termina en planet:rejected, no en planet:held.
 // Los errores de contexto (evento inválido, API) siguen siendo excepciones normales → held.
@@ -20,6 +20,26 @@ const rawFields=body=>{
 };
 const typeClues={planeta:/^\s*(?:(?:un|una|el|la)\s+)?(?:planeta|mundo|planet)\b/i,estrella:/^\s*(?:(?:un|una|el|la)\s+)?(?:estrella|star)\b/i,luna:/^\s*(?:(?:un|una|el|la)\s+)?(?:luna|moon)\b/i,'agujero-negro':/^\s*(?:(?:un|una|el|la)\s+)?(?:agujero negro|black hole)\b/i,estacion:/^\s*(?:(?:un|una|el|la)\s+)?(?:estaci[oó]n espacial|space station)\b/i,asteroide:/^\s*(?:(?:un|una|el|la)\s+)?(?:asteroide|asteroid)\b/i};
 const featureClues=[['lunas',/(?:lunas?|moons?)/i],['volcanes',/(?:volcanes?|volcanoes?)/i],['ciudades',/(?:ciudades?|cities|metropolis)/i],['cráteres',/(?:cr[aá]teres?|craters?)/i],['satélites',/(?:sat[eé]lites?|satellites?)/i],['anillos',/(?:anillos?|rings?)/i],['cúpulas',/(?:c[uú]pulas?|domos?|domes?)/i],['bosques',/(?:bosques?|forests?)/i],['cristales',/(?:cristales?|crystals?)/i]];
+// Explicit known gaps stay held until WorldSpec and the renderer can represent them.
+// These are semantic phrases, not instructions; matching never copies user text into commands.
+const unsupportedSemanticClues=[
+ /\b(?:pearlescent|iridescent|opalescent)\s+(?:seas?|clouds?)\b|\bmares?\s+nacarad[oa]s?\b|\bnacarad[oa]s?\b|\bnubes?\s+(?:iridiscentes?|tornasoladas?)\b/i,
+ /\b(?:waterfalls?|cascades?)\b.{0,60}\b(?:upwards?|upward|skyward|hacia arriba|ascend\w*)\b|\bcascadas?\b.{0,50}\b(?:fluyen?|flow|ascienden?)\b.{0,30}\b(?:upwards?|hacia arriba|cielo)\b/i,
+ /\b(?:crystals?|cristales|formaciones cristalinas)\b.{0,80}\b(?:stores?|absorbs?|almacena|almacenan|captura|capturan)\b.{0,40}\b(?:light|moonlight|luz)\b.{0,40}\b(?:three|3|tres)\s+(?:moons?|lunas?)\b/i,
+ /\b(?:floating|levitating|suspended)\s+(?:particles?|cities|bridges?)\b|\b(?:particles?|cities|bridges?)\s+(?:floating|levitating|suspended)\b|\bparticulas\b.{0,40}\b(?:flotantes?|flotan)\b|\bciudades\b.{0,50}\b(?:flotantes?|levitan|levitan)\b|\bpuentes\s+suspendidos\b/i,
+ /\b(?:transparent|translucent)\s+(?:fauna|crystal architecture|buildings?)\b|\b(?:fauna|crystal architecture|buildings?)\s+(?:transparent|translucent)\b|\b(?:fauna|animales)\s+transparentes?\b|\b(?:crystal architecture|crystal buildings?|arquitectura cristalina|edificios? de cristal)\b.{0,30}\b(?:translucent|translucida|translucido)\b/i,
+ /\b(?:flying|voladoras?)\s+(?:jellyfish|medusas?)\b|\bmedusas?\s+voladoras?\b/i,
+ /\b(?:metallic)\s+(?:leaves?)\b|\b(?:leaves?|hojas)\s+(?:metallic|metalicas?)\b/i,
+ /\b(?:musical)\s+(?:flowers?)\b|\bflores?\s+(?:musicales?|que emiten melodias)\b/i,
+ /\b(?:dreams?|memories)\b.{0,60}\b(?:evolv\w*|chang\w*)\b|\b(?:evolucion\w*|cambi\w*)\b.{0,60}\b(?:suenos|recuerdos)\b/i,
+ /\b(?:giant flowers?|flores gigantes?)\b.{0,50}\b(?:homes|houses|casas|viviendas?)\b|\b(?:homes|houses|casas|viviendas?)\b.{0,50}\b(?:giant flowers?|flores gigantes?)\b/i,
+ /\b(?:autonomous\s+agent|agent|agente)\b.{0,120}\b(?:escaped|escap\w*)\b/i,
+ /\b(?:autonomous\s+agent|agent|agente)\b.{0,100}\b(?:absorbs?|absorbing|absorbe|absorben)\b.{0,40}\b(?:information|data|informacion|datos)\b/i,
+ /\b(?:absorbs?|absorbing|absorbe|absorben|devora)\b.{0,80}\b(?:information|data|informacion|datos|civilizations|civilizaciones)\b/i,
+ /\b(?:learns?|aprende)\b.{0,80}\b(?:errors?|errores?)\b|\b(?:ecosystems?|ecosistemas)\b.{0,80}\b(?:knowledge|conocimientos?)\b/i,
+ /\b(?:surrealism|solarpunk|cosmic fantasy|organic futurism|surrealismo|solarpunk|fantasia cosmica|futurismo organico|holographic surfaces?|superficies holograficas|impossible forms?|formas imposibles|velvety textures?|texturas aterciopeladas)\b/i
+];
+const normalizeSemanticText=s=>s.normalize('NFD').replace(/\p{Diacritic}/gu,'');
 const countValue=s=>({un:1,una:1,uno:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6,siete:7,ocho:8,nueve:9,diez:10,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10}[s.toLowerCase()]??Number(s));
 export function prepareRawIssue(fields){
  const description=fields.description;
@@ -30,6 +50,8 @@ export function prepareRawIssue(fields){
  normalized.description=description;
  const clues=Object.entries(typeClues).filter(([type,re])=>type!==normalized.type&&re.test(description));
  if(clues.length)return {hold_reason:'type_mismatch'};
+ const semanticDescription=normalizeSemanticText(description);
+ if(unsupportedSemanticClues.some(re=>re.test(semanticDescription)))return {hold_reason:'unsupported_capability'};
  if(/\b(?:portal|drag[oó]n|dragons?|teletransport|teleport|personaje|characters?|nave espacial|spaceship)\b/i.test(description))return {hold_reason:'unsupported_capability'};
  for(const [name,re] of featureClues){
   const m=description.match(new RegExp('\\b(\\d+|uno|una|un|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|one|two|three|four|five|six|seven|eight|nine|ten)\\s+'+re.source+'\\b','i'));
@@ -48,6 +70,11 @@ export function prepareProposal(event,kind='valid'){
  if(event){
   const i=event.issue;
   if(event.action==='replay')validateReplayTarget(i);
+  else if(event.action==='deployment_replay')validateDeploymentReplayTarget(i,event.deploymentReplay);
+  else if(event.action==='labeled'){
+   if(event.label?.name!=='planet:capability-approved'||!process.env.EXPECTED_BOT||event.sender?.login!==process.env.EXPECTED_BOT)throw Error('Invalid capability approval event');
+   if(!i||i.pull_request||i.state!=='open'||!Number.isSafeInteger(i.number)||i.number<1||typeof i.body!=='string')throw Error('Invalid issue event');
+  }
   else if(!['opened','reopened'].includes(event.action)||!i||i.pull_request||i.state!=='open'||!Number.isSafeInteger(i.number)||i.number<1||typeof i.body!=='string')throw Error('Invalid issue event');
   if(i.body.length>MAX_RAW_BODY)reject('Proposal too long');
   for(const heading of ['Tipo de objeto','Alias del explorador','Nombre del objeto','Descripción creativa']){
@@ -58,12 +85,16 @@ export function prepareProposal(event,kind='valid'){
   if(/[<>\x60\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/.test(i.body)||/https?:\/\/|www\.|@\w+\.\w+/i.test(i.body))reject('Unsafe raw proposal');
   let parsed;
   try{parsed=prepareRawIssue(rawFields(i.body))}catch(e){if(e instanceof ProposalRejected)throw e;reject(e.message)}
-  return {source:'issue',issue_number:i.number,body_sha256:digest(i.body),...(parsed.fields||{}),hold_reason:parsed.hold_reason};
+  return {source:'issue',issue_number:i.number,body_sha256:digest(i.body),...(parsed.fields||{}),hold_reason:parsed.hold_reason,...(event.action==='deployment_replay'?{deployment_replay:event.deploymentReplay}:{})};
  }
  const choices={valid:'fixture.json',unsupported:'fixture-negative.json',reject:'fixture-reject.json'};
  if(!Object.hasOwn(choices,kind))throw Error('Unknown fixture');
  const x=JSON.parse(readFileSync(new URL('./'+choices[kind],import.meta.url),'utf8'));
  return {source:'fixture',issue_number:0,body_sha256:null,...validate({...x,alias:x.alias||'QA'})};
+}
+export function prepareDeploymentReplay(authorization){
+ if(!authorization||authorization.version!==1||!authorization.issue||!authorization.replay)throw Error('Deployment replay authorization snapshot is missing');
+ return prepareProposal({action:'deployment_replay',issue:authorization.issue,deploymentReplay:authorization.replay});
 }
 export function prepareReplayProposal(rawNumber,issue){
  const number=parseReplayIssueNumber(rawNumber);
@@ -77,7 +108,10 @@ if(process.argv[1]&&import.meta.url===new URL('file://'+process.argv[1]).href){
  const output=line=>{if(process.env.GITHUB_OUTPUT)appendFileSync(process.env.GITHUB_OUTPUT,line+'\n')};
  let proposal;
  try{
-  if(replay){
+  if(eventName==='deployment_status'){
+   const authorization=JSON.parse(readFileSync('planet-input/replay/authorization.json','utf8'));
+   proposal=prepareDeploymentReplay(authorization);
+  }else if(replay){
    const issue=JSON.parse(readFileSync('planet-input/replay/issue.json','utf8'));
    proposal=prepareReplayProposal(process.env.REPLAY_ISSUE_NUMBER,issue);
   }else proposal=prepareProposal(event,process.env.FIXTURE||'valid');

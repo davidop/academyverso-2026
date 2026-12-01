@@ -191,3 +191,28 @@ test('WorldSpec scale changes the deterministic body size and crater count rende
  assert.equal(large.size,base.size*1.5);
  assert.equal(craters.length,4);
 });
+
+test('issue 120 carries only renderer-backed bioluminescent forest and multicolor aurora semantics',()=>{
+ const o=object('planeta','Bosques bioluminiscentes, auroras multicolores, cristales que almacenan la luz de tres lunas',120);
+ const spec=fallbackWorldSpec(o),forest=spec.features.find(f=>f.kind==='forest'),aurora=spec.features.find(f=>f.kind==='aurora');
+ assert.deepEqual(forest,{kind:'forest',count:2,glow:'bioluminescent'});
+ assert.deepEqual(aurora,{kind:'aurora',count:1,glow:'multicolor'});
+ assert.ok(spec.features.some(f=>f.kind==='moon'&&f.count===3));
+ const {group}=buildWorld(THREE,o,spec),forestLights=[],aurorae=[];
+ group.traverse(mesh=>{
+  if(mesh.isMesh&&mesh.userData.worldEffect==='bioluminescent-forest')forestLights.push(mesh);
+  if(mesh.isMesh&&mesh.userData.worldEffect==='multicolor-aurora')aurorae.push(mesh);
+ });
+ assert.ok(forestLights.length>0);
+ assert.equal(aurorae.length,3);
+});
+
+test('issue 124 renders bounded abandoned planets around a black hole without asserting its narrative',()=>{
+ const o=object('agujero-negro','Sus alrededores están plagados de planetas abandonados; fue el primer agente autónomo que escapó de sus instrucciones.',124);
+ const spec=fallbackWorldSpec(o),feature=spec.features.find(f=>f.kind==='abandoned_planets');
+ assert.deepEqual(feature,{kind:'abandoned_planets',count:2});
+ const {group}=buildWorld(THREE,o,spec),worlds=[];
+ group.traverse(mesh=>{if(mesh.isMesh&&mesh.userData.worldEffect==='abandoned-planet')worlds.push(mesh)});
+ assert.equal(worlds.length,2);
+ assert.ok(worlds.every(mesh=>mesh.geometry.type==='SphereGeometry'));
+});

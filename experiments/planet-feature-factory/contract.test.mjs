@@ -1,0 +1,88 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { classifyCapabilities, featureFingerprint, featureIssuePlan, refinedSpecification, implementationPlan, reviewPlan, classifyRisk, autoMergePlan, deploymentReplay } from './contract.mjs';
+
+const catalog = ['ocean', 'three-moons'];
+test('unsupported capability disclosure keeps source issue held and creates a stable linked feature request', () => {
+  const result = classifyCapabilities(['ocean', 'crystal-forests'], catalog);
+  assert.deepEqual(result, { supported: ['ocean'], unsupported: ['crystal-forests'] });
+  const plan = featureIssuePlan({ sourceIssue: 18, originalText: 'Ocean + crystal forests', unsupported: result.unsupported });
+  assert.equal(plan.disposition, 'hold');
+  assert.equal(plan.originalText, 'Ocean + crystal forests');
+  assert.match(plan.disclosure, /crystal-forests/);
+  assert.equal(plan.fingerprint, featureFingerprint(result.unsupported));
+  assert.equal(featureIssuePlan({ sourceIssue: 19, originalText: 'different phrasing', unsupported: result.unsupported }).fingerprint, plan.fingerprint);
+});
+
+test('feature triage preserves original text and appends a linked refined specification', () => {
+  const source = 'Please add crystal forests';
+  const result = refinedSpecification({ sourceIssue: 18, sourceText: source, featureIssue: 44, scope: ['add crystal forest capability', 'keep existing planet gate'] });
+  assert.equal(result.sourceText, source);
+  assert.deepEqual(result.scope, ['add crystal forest capability', 'keep existing planet gate']);
+  assert.match(result.comment, /#18/);
+  assert.match(result.comment, /#44/);
+  assert.match(result.comment, /Please add crystal forests/);
+});
+
+test('implementation and Haiku review are PR-only and bind advisory review to exact head SHA', () => {
+  assert.deepEqual(implementationPlan({ issue: 44, model: 'copilot/gpt-6-luna' }), { model: 'copilot/gpt-6-luna', draft: true, merge: false, deploy: false });
+  assert.deepEqual(reviewPlan({ pr: 7, headSha: '0123456789abcdef0123456789abcdef01234567' }), { pr: 7, headSha: '0123456789abcdef0123456789abcdef01234567', advisoryOnly: true });
+  assert.throws(() => reviewPlan({ pr: 7, headSha: '' }), /head SHA/);
+});
+
+test('risk classification is fail-closed and auto-merge requires an explicitly enabled protected capability', () => {
+  assert.equal(classifyRisk(['docs-only']), 'low');
+  assert.equal(classifyRisk(['source-code']), 'high');
+  assert.equal(classifyRisk(['unknown']), 'unclassified');
+  assert.equal(autoMergePlan('low', { allowAutoMerge: true, requiredChecksPassed: true, requiredReviewsPassed: true }).action, 'request-auto-merge');
+  for (const [risk, repository] of [['high', { allowAutoMerge: true, requiredChecksPassed: true, requiredReviewsPassed: true }], ['low', { allowAutoMerge: false, requiredChecksPassed: true, requiredReviewsPassed: true }], ['low', { allowAutoMerge: true, requiredChecksPassed: false, requiredReviewsPassed: true }], ['low', { allowAutoMerge: true, requiredChecksPassed: true, requiredReviewsPassed: false }]]) {
+    assert.equal(autoMergePlan(risk, repository).action, 'human-review');
+  }
+});
+
+test('post-deploy replay requires successful deployment for exact merged feature revision and is idempotent', () => {
+  const event = { deploymentState: 'success', merged: true, featureIssue: 44, sourceIssue: 18, featureRevision: '0123456789abcdef0123456789abcdef01234567', replayedKeys: [] };
+  const replay = deploymentReplay(event);
+  assert.equal(replay.action, 'dispatch-source-issue');
+  assert.equal(replay.idempotencyKey, 'feature:44@0123456789abcdef0123456789abcdef01234567->planet:18');
+  assert.equal(deploymentReplay({ ...event, deploymentState: 'failure' }).action, 'hold');
+  assert.equal(deploymentReplay({ ...event, featureRevision: 'other' }).action, 'hold');
+  assert.equal(deploymentReplay({ ...event, replayedKeys: [replay.idempotencyKey] }).action, 'already-replayed');
+});
+
+test('owned workflow prompts and safe-output contracts keep every agent advisory and least-privilege', () => {
+  const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
+  const request = read('../../.github/workflows/planet-feature-request-factory.md');
+  const triage = read('../../.github/workflows/planet-feature-triage.md');
+  const implement = read('../../.github/workflows/planet-feature-implementation.md');
+  const review = read('../../.github/workflows/planet-feature-haiku-review.md');
+  const merge = read('../../.github/workflows/planet-feature-risk-gate.yml');
+  const coordinator = read('../../.github/workflows/planet-factory-c.yml');
+  assert.match(request, /safe-outputs:/);
+  assert.match(request, /create-issue:/);
+  assert.match(request, /source-snapshot\.txt/);
+  assert.match(request, /createHash\('sha256'\)\.update\(event\.issue\.body/);
+  assert.doesNotMatch(request, /\$\{\{\s*steps\.source_snapshot\.outputs\./);
+  assert.match(request, /untrusted/i);
+  assert.match(request, /add-labels:/);
+  assert.match(request, /planet:capability-approved/);
+  assert.match(request, /planet:held/);
+  assert.match(request, /academyverso-planet-source-snapshot:v1/);
+  assert.match(request, /contains\(github\.event\.issue\.labels\.\*\.name, 'cosmic-object'\)/,'feature intake must not recursively process its own feature issues');
+  assert.match(triage, /preserve the source issue text/i);
+  assert.match(implement, /copilot\/gpt-6-luna/);
+  assert.match(implement, /create-pull-request:/);
+  assert.match(review, /claude-haiku/i);
+  assert.match(review, /advisory/i);
+  assert.doesNotMatch(review, /submit-pull-request-review:/);
+  assert.match(merge, /unclassified/i);
+  assert.match(merge, /allow_auto_merge/);
+  assert.doesNotMatch(merge, /pull-requests:\s*write/);
+  assert.match(coordinator, /deployment_status:/);
+  assert.match(coordinator, /types: \[labeled\]/);
+  assert.match(coordinator, /github\.event\.label\.name == 'planet:capability-approved'/);
+  assert.match(coordinator, /github\.event\.sender\.login == vars\.ACADEMYVERSO_TRIAGE_BOT/);
+  assert.doesNotMatch(coordinator, /github\.event\.action == 'opened'/);
+  assert.match(coordinator, /replay_admitted/);
+});

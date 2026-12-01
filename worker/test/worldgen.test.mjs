@@ -27,14 +27,14 @@ test('strict schema requires every declared root and feature property and makes 
  assert.deepEqual(WORLD_SCHEMA.properties.scale.type,['string','null']);
  assert.deepEqual(WORLD_SCHEMA.properties.scale.enum,['small','standard','large',null]);
  assert.deepEqual(featureSchema.properties.glow.type,['string','null']);
- assert.deepEqual(featureSchema.properties.glow.enum,['dawn',null]);
+ assert.deepEqual(featureSchema.properties.glow.enum,['dawn','bioluminescent','multicolor',null]);
  assert.deepEqual(featureSchema.properties.finish.type,['string','null']);
  assert.deepEqual(featureSchema.properties.finish.enum,['gold',null]);
 });
 
 test('strict output schema permits only validated dawn glow on a ring',async()=>{
  const featureSchema=WORLD_SCHEMA.properties.features.items;
- assert.deepEqual(featureSchema.properties.glow.enum,['dawn',null]);
+ assert.deepEqual(featureSchema.properties.glow.enum,['dawn','bioluminescent','multicolor',null]);
  assert.ok(featureSchema.required.includes('glow'));
  const candidate={...base,features:[...base.features,{kind:'ring',count:1,glow:'dawn'}]};
  const spec=await requestWorldSpec(env,'golden ring at dawn',base,async()=>response(candidate));
@@ -48,6 +48,35 @@ test('strict output schema permits only the gold finish on a ring',async()=>{
  const candidate={...base,palette:{...base.palette,secondary:'#D4AF37'},features:[...base.features,{kind:'ring',count:1,finish:'gold'}]};
  const spec=await requestWorldSpec(env,'a gold ring',base,async()=>response(candidate));
  assert.deepEqual(spec.features.at(-1),{kind:'ring',count:1,glow:null,finish:'gold'});
+});
+test('strict output admits bioluminescent forests and multicolor auroras but rejects non-renderable placements',async()=>{
+ const candidate={...base,features:[...base.features,{kind:'forest',count:2,glow:'bioluminescent'},{kind:'aurora',count:1,glow:'multicolor'}]};
+ const spec=await requestWorldSpec(env,'Bioluminescent forests and multicolor auroras',base,async()=>response(candidate));
+ assert.deepEqual(spec.features.slice(-2),[
+  {kind:'forest',count:2,glow:'bioluminescent',finish:null},
+  {kind:'aurora',count:1,glow:'multicolor',finish:null}
+ ]);
+ const invalid={...base,features:[...base.features,{kind:'forest',count:2,glow:'multicolor'}]};
+ await assert.rejects(requestWorldSpec(env,'unsupported forest effect',base,async()=>response(invalid)),/Invalid feature glow/i);
+ const misplaced={...base,features:[...base.features,{kind:'abandoned_planets',count:2}]};
+ await assert.rejects(requestWorldSpec(env,'abandoned planets',base,async()=>response(misplaced)),/black-hole archetype/i);
+});
+test('strict output permits bounded abandoned planets only as a black-hole visual feature',async()=>{
+ const blackHole=fallbackWorldSpec({type:'agujero-negro',issue_number:124,name:'Singularidad 404',description:'Planetas abandonados y un agente autónomo escapado'});
+ const candidate={...blackHole,features:[{kind:'ring',count:3},{kind:'abandoned_planets',count:2}]};
+ const spec=await requestWorldSpec(env,'abandoned planets around a black hole',blackHole,async()=>response(candidate));
+ assert.deepEqual(spec.features.at(-1),{kind:'abandoned_planets',count:2,glow:null,finish:null});
+ await assert.rejects(requestWorldSpec(env,'too many abandoned planets',blackHole,async()=>response({...candidate,features:[...candidate.features.slice(0,-1),{kind:'abandoned_planets',count:5}]})),/Invalid feature/i);
+});
+test('issue 120 and 124 fallback specs encode only the bounded visuals the renderer supports',()=>{
+ const pochyena=fallbackWorldSpec({type:'planeta',issue_number:120,name:'Pochyena',description:'Bosques bioluminiscentes, auroras multicolores, cristales que almacenan la luz de tres lunas y ciudades que levitan'});
+ assert.deepEqual(pochyena.features.find(f=>f.kind==='forest'),{kind:'forest',count:2,glow:'bioluminescent'});
+ assert.deepEqual(pochyena.features.find(f=>f.kind==='aurora'),{kind:'aurora',count:1,glow:'multicolor'});
+ assert.deepEqual(pochyena.features.find(f=>f.kind==='moon'),{kind:'moon',count:3});
+ const singularidad=fallbackWorldSpec({type:'agujero-negro',issue_number:124,name:'Singularidad 404',description:'Planetas abandonados que parecen diseñados por un agente autónomo escapado'});
+ assert.equal(singularidad.archetype,'black_hole');
+ assert.deepEqual(singularidad.features.find(f=>f.kind==='abandoned_planets'),{kind:'abandoned_planets',count:2});
+ assert.deepEqual(Object.keys(singularidad),['schemaVersion','seed','archetype','scale','palette','features','atmosphere','animation']);
 });
 test('strict output rejects a gold ring when the shared secondary palette is not gold',async()=>{
  const candidate={...base,features:[...base.features,{kind:'ring',count:1,finish:'gold'}]};

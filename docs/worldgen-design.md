@@ -4,9 +4,9 @@ Objetivo: interpretación declarativa de mundos 3D mediante Microsoft Foundry y 
 
 WorldSpecV1 contiene schemaVersion, seed, archetype, palette, features, atmosphere y animation. `scale` es opcional para conservar compatibilidad con especificaciones persistidas anteriores; sus únicos valores son `small`, `standard` y `large` (las especificaciones antiguas se renderizan como `standard`). El fallback asigna esos valores de forma determinista. `craters` es una feature cerrada con conteo de 1 a 4 y se renderiza determinísticamente en planetas y lunas; conteos fuera del límite no se aceptan como WorldSpec.
 
-La respuesta strict de Foundry requiere todas las propiedades declaradas: las propiedades opcionales del contrato (`scale`, `glow`, `finish`) usan `null` como ausencia. El validador web admite esos `null` y también la omisión de esos campos en WorldSpecs persistidos anteriores; los valores `glow`/`finish` distintos de `null` solo son válidos en anillos.
+La respuesta strict de Foundry requiere todas las propiedades declaradas: las propiedades opcionales del contrato (`scale`, `glow`, `finish`) usan `null` como ausencia. El validador web admite esos `null` y también la omisión de esos campos en WorldSpecs persistidos anteriores. `glow=dawn` y `finish=gold` solo son válidos en anillos; `glow=bioluminescent` solo en bosques y `glow=multicolor` solo en auroras. `abandoned_planets` admite de 1 a 4 esferas orbitales apagadas únicamente en el arquetipo de agujero negro. Son efectos geométricos explícitos: los cristales no modelan almacenamiento de luz lunar y el efecto no convierte narrativas en capacidades renderizadas.
 
-`web/worlds/spec.mjs` implementa el contrato, la validación estricta y un fallback determinista para objetos de D1 sin especificación persistida.
+`web/worlds/spec.mjs` implementa el contrato, la validación estricta y un fallback determinista para objetos de D1 sin especificación persistida. La factoría solo debe declarar listo un objeto cuando el contrato cubre todos sus requisitos materiales; paisajes oníricos, agentes autónomos escapados, absorción de información, cascadas ascendentes y fauna/arquitectura fantástica no se infieren de los efectos visuales cercanos y permanecen sin soporte explícito.
 
 Reglas:
 - Mantener Issues → Actions/HMAC → Worker/D1 → /api/objects → Three.js.
