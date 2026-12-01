@@ -10,6 +10,11 @@ test('deterministic fallback includes geometry features',()=>{
  assert.ok(a.features.some(f=>f.kind==='ocean'));
  assert.deepEqual(validateWorldSpec(a),a);
 });
+test('fallback preserves an explicit four-moon request within the supported bound',()=>{
+ const spec=fallbackWorldSpec({...world,description:'A planet with four moons'});
+ assert.deepEqual(spec.features.find(f=>f.kind==='moon'),{kind:'moon',count:4});
+ assert.throws(()=>validateWorldSpec({...spec,features:[{kind:'moon',count:5}]}));
+});
 test('each cosmic type has a distinct valid archetype',()=>{
  const worlds=TYPES.map(type=>fallbackWorldSpec({...world,type,description:'Exploración cósmica'}));
  assert.equal(new Set(worlds.map(x=>x.archetype)).size,6);
@@ -54,4 +59,34 @@ test('a gold ring is represented and validated as a closed ring finish',()=>{
  assert.throws(()=>validateWorldSpec({...spec,palette:{...spec.palette,secondary:'#B57FF5'}}),/gold ring palette/i);
  assert.throws(()=>validateWorldSpec({...spec,features:[{kind:'ring',count:1,finish:'chrome'}]}));
  assert.throws(()=>validateWorldSpec({...spec,features:[{kind:'ocean',count:1,finish:'gold'}]}));
+});
+
+test('bounded size words map to a closed WorldSpec scale',()=>{
+ const large=fallbackWorldSpec({...world,description:'Un planeta gigante con dos lunas'});
+ const small=fallbackWorldSpec({...world,description:'Un planeta diminuto'});
+ assert.equal(large.scale,'large');
+ assert.equal(small.scale,'small');
+ assert.equal(fallbackWorldSpec(world).scale,'standard');
+ assert.equal(validateWorldSpec({...large,scale:'large'}).scale,'large');
+ assert.throws(()=>validateWorldSpec({...large,scale:'enormous'}));
+ const {scale,...legacy}=large;
+ assert.doesNotThrow(()=>validateWorldSpec(legacy));
+});
+
+test('declared crater counts stay bounded and valid',()=>{
+ const spec=fallbackWorldSpec({...world,description:'Planeta con cuatro cráteres'});
+ assert.deepEqual(spec.features.find(f=>f.kind==='craters'),{kind:'craters',count:4});
+ assert.doesNotThrow(()=>validateWorldSpec({...spec,features:[{kind:'craters',count:4}]}));
+ assert.throws(()=>validateWorldSpec({...spec,features:[{kind:'craters',count:5}]}));
+});
+
+test('strict-provider nulls are valid only as empty optional values',()=>{
+ const spec=fallbackWorldSpec({...world,description:'Planet with a gold ring at dawn'});
+ const strict={...spec,scale:null,features:spec.features.map(f=>({...f,glow:null,finish:null}))};
+ assert.equal(validateWorldSpec(strict).scale,null);
+ assert.doesNotThrow(()=>validateWorldSpec({...strict,features:[{kind:'ring',count:1,glow:null,finish:null}]}));
+ assert.doesNotThrow(()=>validateWorldSpec({...strict,features:[{kind:'ocean',count:1,glow:null,finish:null}]}));
+ assert.throws(()=>validateWorldSpec({...strict,features:[{kind:'ocean',count:1,glow:'dawn',finish:null}]}));
+ assert.throws(()=>validateWorldSpec({...strict,features:[{kind:'ocean',count:1,glow:null,finish:'gold'}]}));
+ assert.doesNotThrow(()=>validateWorldSpec({...strict,features:[{kind:'ring',count:1,glow:'dawn',finish:'gold'}]}));
 });

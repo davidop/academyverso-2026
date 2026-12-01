@@ -8,7 +8,7 @@ export function buildWorld(THREE,obj,spec,mission=null,quality='high'){
  group.userData.dawnGlows=[];
  const detail=quality==='low'?.55:quality==='medium'?.78:1;
  const sphere=(r,w=32,h=24,...args)=>new THREE.SphereGeometry(r,Math.max(12,Math.round(w*detail)),Math.max(8,Math.round(h*detail)),...args);
- const archetype=spec.archetype,size=archetype==='star'?7:archetype==='station'?4:archetype==='asteroid'?3.7:archetype==='moon'?3.8:6;
+ const archetype=spec.archetype,scaleFactor=({small:.8,standard:1,large:1.5})[spec.scale]??1,size=(archetype==='star'?7:archetype==='station'?4:archetype==='asteroid'?3.7:archetype==='moon'?3.8:6)*scaleFactor;
  const primary=new THREE.Color(mission?(mission.id==='vice-nebula'?'#EE78B8':'#4EDFC4'):spec.palette.primary);
  const secondary=new THREE.Color(spec.palette.secondary),emissive=new THREE.Color(spec.palette.emissive);
  const metal=(archetype==='station')?.65:.12;
@@ -47,6 +47,12 @@ export function buildWorld(THREE,obj,spec,mission=null,quality='high'){
    crystal.position.y=.42;crystal.scale.y=1.8;crystal.rotation.y=rand(seed,index+151)*pi;
   }
  }
+ function craterSurface(index,total){
+  const normal=vecOnSphere(THREE,1,.25+rand(seed,index+260)*2.65,rand(seed,index+290)*2*pi).normalize();
+  const crater=add(sphere(size*(.045+rand(seed,index+320)*.025),12,8),std('#5B657D',{roughness:1}));
+  crater.position.copy(normal.multiplyScalar(size*1.004));
+  crater.userData.poi={kind:'craters',index:index%Math.max(total,1)};
+ }
  if(archetype==='station'){
   const core=add(new THREE.CylinderGeometry(size*.7,size*.7,size*1.1,12),std('#A6CADB',{metalness:.78}),group,true);core.rotation.z=pi/2;
   for(let i=-1;i<=1;i+=2){
@@ -84,15 +90,13 @@ export function buildWorld(THREE,obj,spec,mission=null,quality='high'){
   }
   g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
   add(g,std('#FFFFFF',{vertexColors:true,roughness:archetype==='moon'?.96:.74}),group,true);
-  if(archetype==='moon'){
-   for(let j=0;j<6;j++){const normal=vecOnSphere(THREE,size,rand(seed,j+60)*pi,rand(seed,j+90)*2*pi);const crater=add(sphere(.35+rand(seed,j+40)*.45,10,6),std('#5B657D',{roughness:1}),group,true);crater.position.copy(normal.multiplyScalar(1.004))}
-  }
   if(spec.atmosphere.intensity>.1)glow(size*1.09,spec.atmosphere.color,Math.min(.21,spec.atmosphere.intensity*.33));
  }
  if(['planet','terrestrial','ocean','volcanic','ice','moon'].includes(archetype)){
   for(const f of spec.features){
    const count=Math.min(f.count,4);
    if(['volcano','floating_city','dome','forest','crystal'].includes(f.kind)){for(let i=0;i<count;i++)pillarSurface(f.kind,i+f.kind.length*10,count)}
+   else if(f.kind==='craters'){for(let i=0;i<count;i++)craterSurface(i,count)}
    else if(f.kind==='moon'){
     for(let i=0;i<count;i++){const body=add(sphere(.9+i*.13,12,8),std('#B8C8E2',{roughness:1}),group,true);const a=2*pi*i/count+.3;body.position.set(Math.cos(a)*size*(2.3+i*.17),Math.sin(a*2)*size*.33,Math.sin(a)*size*(2.3+i*.17))}
    }else if(f.kind==='ring')ring(size*1.45,.2,secondary,1.12,f.glow==='dawn');

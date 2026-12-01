@@ -1,16 +1,18 @@
 import {ARCHETYPES,FEATURES,validateWorldSpec} from '../../../web/worlds/spec.mjs';
 // Strict JSON Schema; the server enforces numeric bounds and rejects extra fields afterward.
 const color={type:'string'};
-const featureSchema={type:'object',additionalProperties:false,properties:{kind:{type:'string',enum:FEATURES},count:{type:'integer'},glow:{type:'string',enum:['dawn']},finish:{type:'string',enum:['gold']}},required:['kind','count']};
+const nullableEnum=values=>({type:['string','null'],enum:[...values,null]});
+const featureSchema={type:'object',additionalProperties:false,properties:{kind:{type:'string',enum:FEATURES},count:{type:'integer'},glow:nullableEnum(['dawn']),finish:nullableEnum(['gold'])},required:['kind','count','glow','finish']};
 export const WORLD_SCHEMA={
  type:'object',additionalProperties:false,
  properties:{
   schemaVersion:{type:'integer',enum:[1]},seed:{type:'integer'},archetype:{type:'string',enum:ARCHETYPES},
+  scale:nullableEnum(['small','standard','large']),
   palette:{type:'object',additionalProperties:false,properties:{primary:color,secondary:color,emissive:color},required:['primary','secondary','emissive']},
   features:{type:'array',items:featureSchema},
   atmosphere:{type:'object',additionalProperties:false,properties:{color,intensity:{type:'number'}},required:['color','intensity']},
   animation:{type:'string',enum:['slow-orbit','static']}
- },required:['schemaVersion','seed','archetype','palette','features','atmosphere','animation']
+ },required:['schemaVersion','seed','archetype','scale','palette','features','atmosphere','animation']
 };
 function endpointFor(env){
  if(!env.FOUNDRY_ENDPOINT||!env.FOUNDRY_DEPLOYMENT||!env.FOUNDRY_API_KEY)throw Error('Foundry not configured');
