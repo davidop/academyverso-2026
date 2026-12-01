@@ -54,7 +54,7 @@ Branch: `codex/planet-feature-factory` (based on merged PR #146); delivery: one 
 - T5 (S4): add feature-oriented triage and traceable refined specification; route: delegated; status: complete locally for source-preserving advisory comment and human-only approval label; live GH run pending; commit: `2642fab`
 - T6 (S5): add GPT-6-Luna code-PR and separate Haiku review workflows; route: delegated; status: complete locally for human-triggered draft PR and advisory exact-SHA review; live GH run pending; commit: `2642fab`
 - T7 (S6): add fail-closed risk, protected auto-merge, deploy-confirmation and idempotent replay logic; route: delegated; status: partial — receipt-backed replay is implemented, but auto-merge remains unavailable (`allow_auto_merge=false`) and all proposed feature PRs stay on human review; no live deployment/replay; commit: `2642fab`
-- T8 (S7): docs, integration tests, GH AW compilation/validation, reconcile phases, and open the single PR; route: inline; status: active — draft PR #148 is open against `main`, `davidop` requested as reviewer; compile matrix fixed and permission-audit exception scoped; verifier recheck and PR CI pending; commits: `0765337`, pending
+- T8 (S7): docs, integration tests, GH AW compilation/validation, reconcile phases, and open the single PR; route: inline; status: complete — draft PR #148 is open against `main`, `davidop` requested as reviewer, all applicable PR checks pass, no merge attempted; commits: `0765337`, `3d38348`
 
 ## Log
 
@@ -106,3 +106,7 @@ Branch: `codex/planet-feature-factory` (based on merged PR #146); delivery: one 
 
 ### L11 — Permission-audit recheck
 - Independent CI verification found the next compile-job blocker: the existing YAML permission audit rejected the `id-token: write` permissions emitted by v1.4.1 for `activation`/`conclusion` in the build/review locks. Narrowed the audit exception to exactly those two files, scopes, and jobs; retained the triage `issues: write` exception and the no-OIDC check for its lock. Added regression assertions for the constrained allowlist. Focused test passed 4/4 and a PyYAML equivalent of the permission audit found no unexpected writes; Ruby was unavailable locally. Independent targeted recheck and PR CI remain pending.
+
+### L12 — PR checks green
+- Independent correction recheck cleared the scoped permission-audit blocker (focused test 4/4; no unexpected permission writes). Pushed commits `0765337` and `3d38348` to PR #148. GitHub CI passed `compile`, `browser-smoke`, `browser-worldgen`, `policy`, `slidev-build`, `slidev-visual`, and `validate`; the GH AW agent/reviewer event workflows were skipped because no corresponding trigger event occurred. The actual CI compile runner executed its Ruby permission audit successfully. PR remains Draft with `davidop` requested; no merge or production deployment occurred.
+- Repository workflow searches found no configured `gpt-6.1-luna` model: all relevant feature workflows use `copilot/gpt-6-luna`. Local `gh aw` was updated to v1.4.2 (latest prerelease), while CI deliberately pins each compiler to the matching lock metadata and preserves the legacy no-OIDC triage lock. #120/#124 remain held for unsupported visual/narrative details beyond the implemented subset; their live production visibility is not verified.
