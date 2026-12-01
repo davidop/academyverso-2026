@@ -116,9 +116,20 @@ test('issue 131 keeps its requested ocean, moon and ring while the declared anim
  assert.equal(ring.length,1);
  assert.equal(ring[0].material.color.getHexString(),spec.palette.secondary.slice(1).toLowerCase());
  assert.equal(clickables.length,2);
- const seaBlue=new THREE.Color('#0B6296'),surfaceColors=[];
+ const seaPalette=new THREE.Color(spec.palette.primary),surfaceColors=[];
  group.traverse(mesh=>{const colors=mesh.geometry?.getAttribute?.('color');if(colors)for(let i=0;i<colors.count;i++)surfaceColors.push([colors.getX(i),colors.getY(i),colors.getZ(i)])});
- assert.ok(surfaceColors.some(([r,g,b])=>Math.abs(r-seaBlue.r)<1e-6&&Math.abs(g-seaBlue.g)<1e-6&&Math.abs(b-seaBlue.b)<1e-6));
+ assert.ok(surfaceColors.some(([r,g,b])=>Math.abs(r-seaPalette.r)<1e-6&&Math.abs(g-seaPalette.g)<1e-6&&Math.abs(b-seaPalette.b)<1e-6));
+});
+
+test('ocean surfaces use the validated WorldSpec primary palette',()=>{
+ const o=object('planeta','A violet ocean world',150);
+ const spec={...fallbackWorldSpec(o),archetype:'ocean',features:[{kind:'ocean',count:1}],palette:{primary:'#7B5BC9',secondary:'#A1B2C3',emissive:'#D4E5F6'}};
+ const {group}=buildWorld(THREE,o,spec),violet=new THREE.Color(spec.palette.primary),surfaceColors=[];
+ group.traverse(mesh=>{
+  const colors=mesh.geometry?.getAttribute?.('color');
+  if(colors)for(let i=0;i<colors.count;i++)surfaceColors.push([colors.getX(i),colors.getY(i),colors.getZ(i)]);
+ });
+ assert.ok(surfaceColors.some(([r,g,b])=>Math.abs(r-violet.r)<1e-6&&Math.abs(g-violet.g)<1e-6&&Math.abs(b-violet.b)<1e-6));
 });
 
 test('slow-orbit animates and static WorldSpec remains still',()=>{

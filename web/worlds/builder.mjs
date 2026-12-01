@@ -78,8 +78,7 @@ export function buildWorld(THREE,obj,spec,mission=null,quality='high'){
   const g=sphere(size,32,24).toNonIndexed();
   const positions=g.getAttribute('position'),colors=[];
   const ocean=spec.features.some(f=>f.kind==='ocean'),ice=archetype==='ice';
-  const turquoiseOcean=ocean&&/turquesa|turquoise/i.test(String(obj?.description??''));
-  const sea=new THREE.Color(ice?'#9CBFD5':turquoiseOcean?spec.palette.primary:'#0B6296');
+  const sea=new THREE.Color(ice?'#9CBFD5':spec.palette.primary);
   for(let i=0;i<positions.count;i++){
    const x=positions.getX(i),y=positions.getY(i),z=positions.getZ(i);
    const noise=Math.sin(x*1.47+seed*.0001)*Math.cos(z*1.07)+.6*Math.sin(y*2.13-z*.52);
