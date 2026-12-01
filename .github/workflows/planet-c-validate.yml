@@ -22,25 +22,38 @@ jobs:
           node-version: '22'
       - run: node --test experiments/planet-factory-c/contract.test.mjs experiments/planet-factory-c/triage-workflow.test.mjs worker/test/factory-ingest.test.mjs
       - run: python scripts/test_d1_migrations.py
-      - name: Install pinned compiler
+      - name: Install legacy workflow compiler
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh extension install github/gh-aw --pin v1.2.3
-      - name: Compile the three workflows
+      - name: Compile legacy Planet C and issue triage workflows
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          for file in .github/workflows/planet-c-{design,build,review}.md; do
+          gh aw compile .github/workflows/planet-c-design.md
+          test -s .github/workflows/planet-c-design.lock.yml
+          gh aw compile .github/workflows/cosmic-object-triage.md
+          test -s .github/workflows/cosmic-object-triage.lock.yml
+      - name: Install compiler for Planet C build and review
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh extension remove github/gh-aw
+          gh extension install github/gh-aw --pin v1.4.1
+      - name: Compile Planet C build and review workflows
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for file in .github/workflows/planet-c-{build,review}.md; do
             gh aw compile "$file"
             test -s "${file%.md}.lock.yml"
           done
-          gh aw compile .github/workflows/cosmic-object-triage.md
-          test -s .github/workflows/cosmic-object-triage.lock.yml
           cp experiments/planet-factory-c/coordinator.yml .github/workflows/planet-factory-c.yml
       - name: Committed locks and coordinator match their sources
         # Lo que se ejecuta son los .lock.yml: si alguien edita el .md y no recompila, el CI debe fallar.
-        run: git diff --exit-code -- .github/workflows/
+        run: git diff --exit-code -- .github/aw/actions-lock.json .github/workflows/
       - name: Inventory compiler-selected Action versions
         run: |
           grep -E 'uses: (actions/|github/)' .github/workflows/planet-c-*.lock.yml .github/workflows/cosmic-object-triage.lock.yml | sort -u || true

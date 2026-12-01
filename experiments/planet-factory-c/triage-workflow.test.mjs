@@ -31,3 +31,20 @@ test('generated triage lock denies OIDC writes and is covered by the workflow pe
  assert.ok(/\["activation","conclusion","safe_outputs"\]/.test(audit),'CI allowlist is scoped to generated safe-output jobs');
  assert.ok(/scope=="issues"/.test(audit),'CI allows only the intended issue-write permission on triage safe outputs');
 });
+
+test('compile CI uses the compiler version recorded by each workflow lock',()=>{
+ const audit=read('.github/workflows/planet-c-validate.yml');
+ const designLock=read('.github/workflows/planet-c-design.lock.yml');
+ const buildLock=read('.github/workflows/planet-c-build.lock.yml');
+ const reviewLock=read('.github/workflows/planet-c-review.lock.yml');
+ const triageLock=read('.github/workflows/cosmic-object-triage.lock.yml');
+ assert.match(buildLock,/"compiler_version":"v1\.4\.1"/);
+ assert.match(reviewLock,/"compiler_version":"v1\.4\.1"/);
+ assert.match(designLock,/"compiler_version":"v1\.2\.3"/);
+ assert.match(triageLock,/"compiler_version":"v1\.2\.3"/);
+ assert.match(audit,/gh extension install github\/gh-aw --pin v1\.4\.1/);
+ assert.match(audit,/planet-c-\{build,review\}/);
+ assert.match(audit,/gh extension install github\/gh-aw --pin v1\.2\.3/);
+ assert.match(audit,/planet-c-design\.md/);
+ assert.match(audit,/git diff --exit-code -- \.github\/aw\/actions-lock\.json \.github\/workflows\//);
+});
