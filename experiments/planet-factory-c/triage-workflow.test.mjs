@@ -47,4 +47,7 @@ test('compile CI uses the compiler version recorded by each workflow lock',()=>{
  assert.match(audit,/gh extension install github\/gh-aw --pin v1\.2\.3/);
  assert.match(audit,/planet-c-design\.md/);
  assert.match(audit,/git diff --exit-code -- \.github\/aw\/actions-lock\.json \.github\/workflows\//);
+ assert.match(audit,/planet-c-build\.lock\.yml/,'permission audit must include the v1.4.1 build lock');
+ assert.match(audit,/planet-c-review\.lock\.yml/,'permission audit must include the v1.4.1 review lock');
+ assert.match(audit,/\["activation","conclusion"\]\.include\?\(name\).*scope=="id-token"/s,'OIDC permission is limited to generated activation and conclusion jobs');
 });

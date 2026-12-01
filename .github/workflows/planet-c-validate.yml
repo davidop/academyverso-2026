@@ -65,7 +65,11 @@ jobs:
               perms=j["permissions"]
               abort("Unexpected write-all permission in #{p} job #{name}") if perms=="write-all"
               if perms.is_a?(Hash)
-                unexpected=perms.select { |scope,value| value=="write" && !(p.end_with?("cosmic-object-triage.lock.yml") && ["activation","conclusion","safe_outputs"].include?(name) && scope=="issues") }
+                    unexpected=perms.select { |scope,value|
+                      triage_issue_write = p.end_with?("cosmic-object-triage.lock.yml") && ["activation","conclusion","safe_outputs"].include?(name) && scope=="issues"
+                      generated_aw_oidc = ["planet-c-build.lock.yml","planet-c-review.lock.yml"].any? { |workflow| p.end_with?(workflow) } && ["activation","conclusion"].include?(name) && scope=="id-token"
+                      value=="write" && !(triage_issue_write || generated_aw_oidc)
+                    }
                 abort("Unexpected write permission in #{p} job #{name}: #{unexpected}") unless unexpected.empty?
               end
             }
