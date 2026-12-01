@@ -169,3 +169,14 @@ test('issue 133 fallback and renderer preserve turquoise oceans, violet atmosphe
  group.traverse(mesh=>{if(mesh.isMesh&&mesh.material.color?.getHexString()==='8561d7')violetGlow.push(mesh)});
  assert.ok(violetGlow.length>0);
 });
+
+test('WorldSpec scale changes the deterministic body size and crater count renders on rocky worlds',()=>{
+ const o=object('planeta','A giant rocky planet with four impact craters',134);
+ const spec=fallbackWorldSpec(o),base=buildWorld(THREE,o,{...spec,scale:'standard'});
+ const large=buildWorld(THREE,o,{...spec,scale:'large'});
+ const craters=[];
+ large.group.traverse(mesh=>{if(mesh.isMesh&&mesh.userData.poi?.kind==='craters')craters.push(mesh)});
+ assert.equal(spec.features.find(f=>f.kind==='craters').count,4);
+ assert.equal(large.size,base.size*1.5);
+ assert.equal(craters.length,4);
+});
