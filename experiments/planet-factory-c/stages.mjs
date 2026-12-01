@@ -2,6 +2,7 @@ import {readFileSync,writeFileSync,mkdirSync,appendFileSync} from 'node:fs';
 import {dirname} from 'node:path';
 import {hash,brief,spec,review,read} from './contract.mjs';
 import {parseIssue,parseTriagedIssue,TRIAGE_MARKER,hasTriageMarker} from '../../worker/src/validation.mjs';
+import {parseRawProposalBody} from './prepare.mjs';
 import {parseReplayIssueNumber,validateReplayTarget,canMarkReplayHeld,STAGE_LABELS} from './replay.mjs';
 export const STAGES=STAGE_LABELS;
 const next={
@@ -34,7 +35,8 @@ function issueBodyWithDescription(body,description){
 }
 export function publication(proposal,design,candidate,verdict,body){
  if(proposal.source!=='issue'||!Number.isSafeInteger(proposal.issue_number)||proposal.issue_number<1||hash(body)!==proposal.body_sha256)throw Error('Issue changed since admission');
- const original=parseIssue(body);
+ if(proposal.hold_reason)throw Error('Held proposal cannot be published');
+ const original=parseRawProposalBody(body);
  for(const k of ['type','alias','name','description'])if(original[k]!==proposal[k])throw Error('Proposal mismatch');
  brief(design,proposal);spec(candidate.value,proposal);review(verdict,candidate.digest);
  if(hash(candidate.bytes)!==candidate.digest)throw Error('Candidate bytes changed');

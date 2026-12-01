@@ -33,6 +33,7 @@ jobs:
   prepare:
     outputs:
       admission: ${{ steps.proposal.outputs.admission }}
+      hold_reason: ${{ steps.proposal.outputs.hold_reason }}
       replay_admitted: ${{ steps.stage_admission.outputs.replay_admitted }}
     if: (github.event_name == 'workflow_dispatch' && (inputs.mode == 'fixture' || (inputs.mode == 'replay' && github.ref == 'refs/heads/main' && vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true' && inputs.issue_number != ''))) || (github.event_name == 'issues' && vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true' && !github.event.issue.pull_request && (github.event.action == 'opened' || (github.event.action == 'reopened' && contains(github.event.issue.labels.*.name, 'planet:held'))) && contains(github.event.issue.body, '### Tipo de objeto') && contains(github.event.issue.body, '### Alias del explorador') && contains(github.event.issue.body, '### Nombre del objeto') && contains(github.event.issue.body, '### Descripción creativa'))
     permissions:
@@ -222,9 +223,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           DECISION: ${{ needs.gate-brief.outputs.decision }}
           ADMISSION: ${{ needs.prepare.outputs.admission }}
+          HOLD_REASON: ${{ needs.prepare.outputs.hold_reason }}
         run: |
           if [ "$DECISION" = reject ] || [ "$ADMISSION" = reject ]; then
             node experiments/planet-factory-c/stages.mjs stage planet:rejected
           else
+            if [ "$ADMISSION" = hold ]; then echo "Proposal held by deterministic preflight: $HOLD_REASON"; fi
             node experiments/planet-factory-c/stages.mjs stage planet:held
           fi
