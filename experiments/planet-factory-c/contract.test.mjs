@@ -89,6 +89,40 @@ test('raw HTML and links fail deterministic admission rather than being cleaned 
 });
 
 import {ProposalRejected} from './prepare.mjs';
+import {prepareRawIssue} from './prepare.mjs';
+test('raw intake accepts bounded descriptions for normalization and holds deterministic compatibility conflicts',()=>{
+ const long='Planeta oceánico con tres lunas. '.repeat(12);
+ const event={action:'opened',issue:{number:52,state:'open',body:issueBody({type:'planeta',alias:'QA',name:'Nexus',description:long})}};
+ const admitted=prepareProposal(event);
+ assert.ok(admitted.description.length>280);
+ assert.equal(prepareProposal({...event,issue:{...event.issue,body:issueBody({type:'planeta',alias:'QA',name:'Nexus',description:'Portal dimensional junto a un océano azul'})}}).hold_reason,'unsupported_capability');
+});
+test('compatible feature mentions do not contradict the selected object type',()=>{
+ const description='Un planeta con una luna brillante.';
+ const proposal=prepareProposal({action:'opened',issue:{number:54,state:'open',body:issueBody({type:'planeta',alias:'QA',name:'Nexus',description})}});
+ assert.equal(proposal.hold_reason,null);
+});
+test('description exactly at the raw bound reaches normalization without a hold',()=>{
+ const description='a'.repeat(2400);
+ const proposal=prepareProposal({action:'opened',issue:{number:55,state:'open',body:issueBody({type:'planeta',alias:'QA',name:'Nexus',description})}});
+ assert.equal(proposal.hold_reason,null);
+ assert.equal(proposal.description.length,2400);
+});
+test('long raw description is normalized before publication while published and Worker descriptions remain capped',()=>{
+ const description='Planeta oceánico con tres lunas. '.repeat(12),data={type:'planeta',alias:'QA',name:'Nexus',description},body=issueBody(data);
+ const proposal=prepareProposal({action:'opened',issue:{number:53,state:'open',body}});
+ const value=fallbackWorldSpec({issue_number:53,...data}),bytes=Buffer.from(JSON.stringify(value,null,2)+'\n'),candidate={value,bytes,digest:hash(bytes)};
+ const concept='Planeta oceánico con tres lunas.';
+ const result=publication(proposal,{decision:'accept',concept,requirements:['tres lunas']},candidate,{decision:'approve',spec_sha256:candidate.digest,findings:[]},body);
+ assert.equal(parseIssue(result.body).description,concept);
+ assert.ok(parseIssue(result.body).description.length<=280);
+ assert.throws(()=>parseIssue(body),/description: longitud permitida/);
+});
+test('preflight holds clear type conflicts and over-limit counts without echoing proposal text',()=>{
+ const held=prepareRawIssue({type:'luna',alias:'QA',name:'Nexus',description:'Un planeta con cinco lunas'});
+ assert.deepEqual(held,{hold_reason:'type_mismatch'});
+ assert.equal(prepareRawIssue({type:'planeta',alias:'QA',name:'Nexus',description:'Un planeta con cinco lunas'}).hold_reason,'feature_count_exceeded');
+});
 import {canMarkReplayHeld,parseReplayIssueNumber} from './replay.mjs';
 import {admitReplayIssue} from './stages.mjs';
 function publishFor(body,n=42){
