@@ -3,8 +3,12 @@ on:
   pull_request:
     paths:
       - 'experiments/planet-factory-c/**'
+      - 'experiments/planet-feature-factory/**'
       - '.github/workflows/planet-c-*.md'
+      - '.github/workflows/planet-feature-*.md'
+      - '.github/workflows/planet-feature-*.lock.yml'
       - '.github/workflows/planet-c-validate.yml'
+      - '.github/aw/actions-lock.json'
       - '.github/workflows/cosmic-object-triage.md'
       - 'worker/**'
 permissions:
@@ -51,6 +55,21 @@ jobs:
             test -s "${file%.md}.lock.yml"
           done
           cp experiments/planet-factory-c/coordinator.yml .github/workflows/planet-factory-c.yml
+      - name: Install compiler for Planet feature workflows
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh extension remove github/gh-aw
+          gh extension install github/gh-aw --pin v1.4.2
+      - name: Compile Planet feature workflows
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for file in .github/workflows/planet-feature-{haiku-review,implementation,risk-decision}.md; do
+            gh aw compile "$file"
+            test -s "${file%.md}.lock.yml"
+          done
       - name: Committed locks and coordinator match their sources
         # Lo que se ejecuta son los .lock.yml: si alguien edita el .md y no recompila, el CI debe fallar.
         run: git diff --exit-code -- .github/aw/actions-lock.json .github/workflows/

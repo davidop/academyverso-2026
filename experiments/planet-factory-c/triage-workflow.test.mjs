@@ -51,3 +51,15 @@ test('compile CI uses the compiler version recorded by each workflow lock',()=>{
  assert.match(audit,/planet-c-review\.lock\.yml/,'permission audit must include the v1.4.1 review lock');
  assert.match(audit,/\["activation","conclusion"\]\.include\?\(name\).*scope=="id-token"/s,'OIDC permission is limited to generated activation and conclusion jobs');
 });
+
+test('compile CI recompiles v1.4.2 feature workflows last so the shared action lock matches',()=>{
+ const audit=read('.github/workflows/planet-c-validate.yml');
+ const riskLock=read('.github/workflows/planet-feature-risk-decision.lock.yml');
+ assert.match(riskLock, /"compiler_version":"v1\.4\.2"/);
+ assert.match(audit, /planet-feature-\*\.md/);
+ assert.match(audit, /planet-feature-factory\/\*\*/);
+ assert.match(audit, /gh extension install github\/gh-aw --pin v1\.4\.2/);
+ assert.match(audit, /planet-feature-\{haiku-review,implementation,risk-decision\}/);
+ assert.ok(audit.indexOf('gh extension install github/gh-aw --pin v1.4.2') > audit.indexOf('gh extension install github/gh-aw --pin v1.4.1'), 'the newest compiler runs after v1.4.1 writers of the shared action lock');
+ assert.ok(audit.indexOf('Committed locks and coordinator match their sources') > audit.indexOf('planet-feature-{haiku-review,implementation,risk-decision}'), 'lock freshness is checked after compiling feature workflows');
+});
