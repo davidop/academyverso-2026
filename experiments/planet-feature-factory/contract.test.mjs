@@ -2,6 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { classifyCapabilities, featureFingerprint, featureIssuePlan, refinedSpecification, implementationPlan, reviewPlan, classifyRisk, autoMergePlan, featureReviewDecision, deploymentReplay } from './contract.mjs';
+import { ARCHETYPES, FEATURES, TYPES } from '../../web/worlds/spec.mjs';
+
+test('capability intake uses a catalog synchronized with WorldSpec and identifies unrenderable #120/#124 semantics', () => {
+  const catalog = readFileSync(new URL('../../web/worlds/capability-catalog.md', import.meta.url), 'utf8');
+  const intake = readFileSync(new URL('../../.github/workflows/planet-feature-request-factory.md', import.meta.url), 'utf8');
+  for (const key of [...TYPES, ...ARCHETYPES, ...FEATURES]) assert.ok(catalog.includes(`\`${key}\``), `catalog must include WorldSpec key ${key}`);
+  for (const limitation of ['dream-responsive landscapes', 'transparent animals', 'autonomous-agent narrative']) assert.ok(catalog.includes(limitation), `catalog must name the limitation ${limitation}`);
+  assert.match(intake, /web\/worlds\/capability-catalog\.md/);
+});
 
 const catalog = ['ocean', 'three-moons'];
 test('unsupported capability disclosure keeps source issue held and creates a stable linked feature request', () => {
