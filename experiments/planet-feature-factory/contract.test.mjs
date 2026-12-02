@@ -21,7 +21,16 @@ test('unsupported capability disclosure keeps source issue held and creates a st
   assert.equal(plan.originalText, 'Ocean + crystal forests');
   assert.match(plan.disclosure, /crystal-forests/);
   assert.equal(plan.fingerprint, featureFingerprint(result.unsupported));
-  assert.equal(featureIssuePlan({ sourceIssue: 19, originalText: 'different phrasing', unsupported: result.unsupported }).fingerprint, plan.fingerprint);
+  const duplicate = featureIssuePlan({ sourceIssue: 19, originalText: 'different phrasing', unsupported: result.unsupported });
+  assert.equal(duplicate.fingerprint, plan.fingerprint);
+  assert.equal(duplicate.issueTitle, plan.issueTitle);
+});
+
+test('uncertain capability coverage stays hold-only and feature requests deduplicate by canonical title', () => {
+  const intake = readFileSync(new URL('../../.github/workflows/planet-feature-request-factory.md', import.meta.url), 'utf8');
+  assert.match(intake, /If any capability is unsupported, the result is uncertain,[\s\S]*add only `planet:held`; never add the approval label/);
+  assert.match(intake, /title uses only canonical unsupported capability keys in sorted order/);
+  assert.match(intake, /deduplicate-by-title: true/);
 });
 
 test('feature triage preserves original text and appends a linked refined specification', () => {
