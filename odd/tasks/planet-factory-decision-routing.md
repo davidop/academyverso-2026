@@ -30,7 +30,7 @@ Branch: `codex/planet-feature-factory`; delivery: extend existing draft PR #148 
 - T1 (S1): model schema-gap decision and preserve deterministic hold — inline, complete by existing intake+coordinator contracts; no source change needed.
 - T2 (S2): add SHA-bound review/risk decision and fail-closed routing — inline, complete locally at commit `bc03c1e`; automatic merge remains intentionally unavailable until GitHub exposes verifiable protections and auto-merge is enabled. Live run remains in T4.
 - T3 (S3): assess v1.4.2 migration and preserve per-workflow permission locks — inline, complete as read-only assessment; broad migration deferred pending permission/model review.
-- T4 (S4): run safe #120/#124-derived simulation and delivery verification — inline, partial; disposable source fixtures #150/#151 created and held; PR #148 updated through `220c0ed`, remains draft with David requested; normal CI passes, GH AW PR jobs are skipped, production website verification pending.
+- T4 (S4): run safe #120/#124-derived simulation and delivery verification — inline, partial; disposable source fixtures #150/#151 created and held; PR #148 remains draft with David requested; standard CI passes and the public site shows #130/#131/#133, but GH AW PR jobs are skipped and the held fixtures are not published.
 
 ## Log
 
@@ -65,3 +65,6 @@ The first pushed draft-PR run exposed a compiler-order mismatch: the existing Pl
 
 ### L8 — Re-run hosted checks on the compiler-order fix
 Pushed `220c0ed` to the existing draft PR. The next hosted run passed `compile` (19s), `validate` (25s), `policy` (5s), `browser-smoke` (54s), `browser-worldgen` (4m55s), `slidev-build` (46s), and `slidev-visual` (1m21s). GH AW Haiku jobs were skipped on the draft PR; the new GH AW workflow chain has not executed. The browser-worldgen run is the repo's static preview test, not proof that #150/#151 are published on the production website. PR #148 remains draft, base `main`, and requests David (`davidop`). No protection or main-branch change was made.
+
+### L9 — Confirm latest hosted checks and rendered production state
+On `4dc89e3`, hosted `compile`, `validate`, `policy`, `browser-smoke`, `browser-worldgen`, `slidev-build`, and `slidev-visual` all passed. The Advisory Haiku workflow's pre-activation, activation, detection, safe-output, agent, and conclusion jobs were skipped because PR #148 remains Draft. A browser-rendered check of the public GitHub Pages home page shows 16 D1-backed objects, including #130 Marea Azul, #131 Marea Serena, and #133 Chronos Prime. Fixtures #150/#151 remain open with only `cosmic-object` + `planet:held` and do not appear in the public list. This is correct fail-closed behavior; it is not an end-to-end feature-workflow test. Updated tracking issue #149 with this evidence. Further live workflow execution and publication require the PR's normal review/integration path; no main or protection change was made.
