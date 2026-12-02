@@ -47,6 +47,21 @@ export function autoMergePlan(risk, repository) {
   return { action: safe ? 'request-auto-merge' : 'human-review' };
 }
 
+export function featureReviewDecision({ candidateSha, changedAreas, haikuReview, requiredChecksPassed, requiredReviewsPassed, allowAutoMerge, protectedBranch }) {
+  const validSha = value => typeof value === 'string' && /^[0-9a-f]{40,64}$/i.test(value);
+  if (!validSha(candidateSha) || !haikuReview || !validSha(haikuReview.headSha) || haikuReview.headSha.toLowerCase() !== candidateSha.toLowerCase() || haikuReview.reviewer !== 'github-actions[bot]' || !Array.isArray(haikuReview.findings)) {
+    return { action: 'human-review', risk: 'unclassified', reason: 'haiku_review_unavailable' };
+  }
+  if (haikuReview.findings.length > 0) return { action: 'human-review', risk: classifyRisk(changedAreas), reason: 'haiku_findings' };
+  const risk = classifyRisk(changedAreas);
+  if (risk !== 'low') return { action: 'human-review', risk, reason: risk === 'high' ? 'high_risk_changes' : 'risk_unclassified' };
+  if (protectedBranch !== true) return { action: 'human-review', risk, reason: 'branch_protection_unavailable' };
+  if (requiredChecksPassed !== true) return { action: 'human-review', risk, reason: 'required_checks_incomplete' };
+  if (requiredReviewsPassed !== true) return { action: 'human-review', risk, reason: 'required_reviews_incomplete' };
+  if (allowAutoMerge !== true) return { action: 'human-review', risk, reason: 'auto_merge_disabled' };
+  return { action: 'request-auto-merge', risk, reason: 'protected_low_risk_candidate' };
+}
+
 export function deploymentReplay(event) {
   if (event?.deploymentState !== 'success' || event?.merged !== true || !cleanIssue(event?.featureIssue) || !cleanIssue(event?.sourceIssue) || typeof event?.featureRevision !== 'string' || !/^[0-9a-f]{40,64}$/i.test(event.featureRevision)) return { action: 'hold' };
   const key = `feature:${event.featureIssue}@${event.featureRevision.toLowerCase()}->planet:${event.sourceIssue}`;

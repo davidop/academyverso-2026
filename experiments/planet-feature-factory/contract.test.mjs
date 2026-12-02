@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { classifyCapabilities, featureFingerprint, featureIssuePlan, refinedSpecification, implementationPlan, reviewPlan, classifyRisk, autoMergePlan, deploymentReplay } from './contract.mjs';
+import { classifyCapabilities, featureFingerprint, featureIssuePlan, refinedSpecification, implementationPlan, reviewPlan, classifyRisk, autoMergePlan, featureReviewDecision, deploymentReplay } from './contract.mjs';
 
 const catalog = ['ocean', 'three-moons'];
 test('unsupported capability disclosure keeps source issue held and creates a stable linked feature request', () => {
@@ -41,6 +41,51 @@ test('risk classification is fail-closed and auto-merge requires an explicitly e
   }
 });
 
+test('feature review decision is bound to the exact SHA and requires clean Haiku evidence and protected GitHub checks', () => {
+  const sha = '0123456789abcdef0123456789abcdef01234567';
+  const safe = {
+    candidateSha: sha,
+    changedAreas: ['docs-only'],
+    haikuReview: { headSha: sha, reviewer: 'github-actions[bot]', findings: [] },
+    requiredChecksPassed: true,
+    requiredReviewsPassed: true,
+    allowAutoMerge: true,
+    protectedBranch: true
+  };
+  assert.deepEqual(featureReviewDecision(safe), { action: 'request-auto-merge', risk: 'low', reason: 'protected_low_risk_candidate' });
+  assert.equal(featureReviewDecision({ ...safe, haikuReview: { ...safe.haikuReview, headSha: 'f'.repeat(40) } }).action, 'human-review');
+  assert.equal(featureReviewDecision({ ...safe, haikuReview: { ...safe.haikuReview, findings: ['possible regression'] } }).reason, 'haiku_findings');
+  assert.equal(featureReviewDecision({ ...safe, changedAreas: ['unknown'] }).reason, 'risk_unclassified');
+  assert.equal(featureReviewDecision({ ...safe, allowAutoMerge: false }).reason, 'auto_merge_disabled');
+  assert.equal(featureReviewDecision({ ...safe, protectedBranch: false }).reason, 'branch_protection_unavailable');
+  assert.equal(featureReviewDecision({ ...safe, requiredChecksPassed: false }).reason, 'required_checks_incomplete');
+  assert.equal(featureReviewDecision({ ...safe, requiredReviewsPassed: false }).reason, 'required_reviews_incomplete');
+  assert.equal(featureReviewDecision({ ...safe, haikuReview: null }).reason, 'haiku_review_unavailable');
+});
+
+test('feature risk decision workflow consumes the Haiku event and only emits an advisory exact-SHA decision', () => {
+  const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
+  const workflow = read('../../.github/workflows/planet-feature-risk-decision.md');
+  const haikuLock = read('../../.github/workflows/planet-feature-haiku-review.lock.yml');
+  const haikuWorkflowName = haikuLock.match(/^name: ["']?(.+?)["']?\s*$/m)?.[1];
+  assert.match(workflow, /workflow_run:/);
+  assert.ok(haikuWorkflowName);
+  assert.match(workflow, new RegExp(`workflows: \\["${haikuWorkflowName}"\\]`));
+  assert.match(workflow, /branches: \['planet-feature\/\*\*', 'codex\/\*\*'\]/);
+  assert.match(workflow, /Feature Haiku review receipt: v1/);
+  assert.match(workflow, /copilot\/gpt-6-luna/);
+  assert.match(workflow, /pull-requests: read/);
+  assert.match(workflow, /issues: read/);
+  assert.match(workflow, /add-comment:/);
+  assert.match(workflow, /Human review recommendation: required/);
+  assert.match(workflow, /exact head SHA/i);
+  assert.match(workflow, /Never merge|Never approve/i);
+  assert.doesNotMatch(workflow, /merge-pull-request:|approve-pull-request:/);
+  const haiku = read('../../.github/workflows/planet-feature-haiku-review.md');
+  assert.match(haiku, /Feature Haiku review receipt: v1/);
+  assert.match(haiku, /Findings: <non-negative integer, or unknown>/);
+});
+
 test('post-deploy replay requires successful deployment for exact merged feature revision and is idempotent', () => {
   const event = { deploymentState: 'success', merged: true, featureIssue: 44, sourceIssue: 18, featureRevision: '0123456789abcdef0123456789abcdef01234567', replayedKeys: [] };
   const replay = deploymentReplay(event);
@@ -58,6 +103,7 @@ test('owned workflow prompts and safe-output contracts keep every agent advisory
   const implement = read('../../.github/workflows/planet-feature-implementation.md');
   const review = read('../../.github/workflows/planet-feature-haiku-review.md');
   const merge = read('../../.github/workflows/planet-feature-risk-gate.yml');
+  const riskGate = read('./risk-gate.mjs');
   const coordinator = read('../../.github/workflows/planet-factory-c.yml');
   assert.match(request, /safe-outputs:/);
   assert.match(request, /create-issue:/);
@@ -73,12 +119,15 @@ test('owned workflow prompts and safe-output contracts keep every agent advisory
   assert.match(triage, /preserve the source issue text/i);
   assert.match(implement, /copilot\/gpt-6-luna/);
   assert.match(implement, /create-pull-request:/);
+  assert.match(implement, /branch-prefix: planet-feature\//);
   assert.match(review, /claude-haiku/i);
   assert.match(review, /advisory/i);
   assert.doesNotMatch(review, /submit-pull-request-review:/);
-  assert.match(merge, /unclassified/i);
-  assert.match(merge, /allow_auto_merge/);
-  assert.doesNotMatch(merge, /pull-requests:\s*write/);
+  assert.match(merge, /workflow_run:/);
+  assert.match(riskGate, /unclassified/i);
+  assert.match(riskGate, /allow_auto_merge/);
+  assert.match(merge, /pull-requests:\s*write/);
+  assert.doesNotMatch(merge, /administration:\s*read|contents:\s*write/);
   assert.match(coordinator, /deployment_status:/);
   assert.match(coordinator, /types: \[labeled\]/);
   assert.match(coordinator, /github\.event\.label\.name == 'planet:capability-approved'/);

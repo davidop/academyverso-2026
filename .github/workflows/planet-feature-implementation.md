@@ -27,6 +27,7 @@ safe-outputs:
     max: 1
     draft: true
     labels: [agent-proposed]
+    branch-prefix: planet-feature/
     title-prefix: "[feature] "
     max-patch-size: 512
   report-failure-as-issue: false

@@ -1,0 +1,240 @@
+import { spawnSync } from 'node:child_process';
+import { appendFileSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { featureReviewDecision } from './contract.mjs';
+
+const SHA = /^[0-9a-f]{40,64}$/i;
+const bot = 'github-actions[bot]';
+const gateCheck = 'Planet Feature Risk Gate';
+
+function field(body, name, pattern) {
+  const matches = [...body.matchAll(new RegExp(`^${name}: (${pattern})$`, 'gmi'))];
+  return matches.length === 1 ? matches[0][1] : null;
+}
+
+function validActorComment({ body, login }) {
+  return typeof body === 'string' && login === bot;
+}
+
+export function parseHaikuReceipt(comment) {
+  if (!validActorComment(comment) || !/^Feature Haiku review receipt: v1$/m.test(comment.body)) return null;
+  const pr = field(comment.body, 'PR', '#[1-9]\\d*');
+  const headSha = field(comment.body, 'Head SHA', '[0-9a-f]{40,64}');
+  const count = field(comment.body, 'Findings', '\\d+|unknown');
+  const disposition = field(comment.body, 'Disposition', 'clear|findings|unbound');
+  if (!pr || !headSha || !count || !disposition) return null;
+  const findings = count === 'unknown' ? null : Number(count);
+  if (findings !== null && (!Number.isSafeInteger(findings) || findings < 0)) return null;
+  if ((disposition === 'clear' && findings !== 0) || (disposition === 'findings' && !(findings > 0))) return null;
+  return { pr: Number(pr.slice(1)), headSha: headSha.toLowerCase(), findings, disposition, reviewer: bot };
+}
+
+export function parseRiskDecisionReceipt(comment) {
+  if (!validActorComment(comment) || !/^Planet feature risk decision receipt: v1$/m.test(comment.body)) return null;
+  const pr = field(comment.body, 'PR', '#[1-9]\\d*');
+  const headSha = field(comment.body, 'Head SHA', '[0-9a-f]{40,64}');
+  const risk = field(comment.body, 'Risk', 'low|medium|high|critical|unknown');
+  const recommendation = field(comment.body, 'Human review recommendation', 'required|not-required');
+  const count = field(comment.body, 'Haiku findings', '\\d+|unknown');
+  if (!pr || !headSha || !risk || !recommendation || !count) return null;
+  const haikuFindings = count === 'unknown' ? null : Number(count);
+  if (haikuFindings !== null && (!Number.isSafeInteger(haikuFindings) || haikuFindings < 0)) return null;
+  return { pr: Number(pr.slice(1)), headSha: headSha.toLowerCase(), risk, recommendation, haikuFindings };
+}
+
+function requiredChecksPassed(protection, checks, statuses) {
+  const required = protection?.required_status_checks;
+  const names = [...new Set([...(required?.contexts ?? []), ...(required?.checks ?? []).map(check => check.context)].filter(Boolean))];
+  if (names.length === 0 || !Array.isArray(checks) || !Array.isArray(statuses)) return false;
+  return names.filter(name => name !== gateCheck).every(name => checks.some(check => check.name === name && check.status === 'completed' && check.conclusion === 'success') ||
+    statuses.some(status => status.context === name && status.state === 'success'));
+}
+
+function requiredReviewsPassed(protection, reviews, author) {
+  const required = protection?.required_pull_request_reviews?.required_approving_review_count;
+  if (!Number.isInteger(required) || required < 0 || !Array.isArray(reviews)) return false;
+  if (required === 0) return true;
+  const latest = new Map();
+  for (const review of reviews) {
+    const login = review.user?.login;
+    if (!login || login === author || login === bot || review.state === 'PENDING') continue;
+    const previous = latest.get(login);
+    if (!previous || String(review.submitted_at ?? '') >= String(previous.submitted_at ?? '')) latest.set(login, review);
+  }
+  return [...latest.values()].filter(review => review.state === 'APPROVED').length >= required;
+}
+
+function classifyPaths(files) {
+  if (!Array.isArray(files) || files.length === 0 || files.some(file => typeof file.filename !== 'string')) return ['unclassified'];
+  return files.every(file => (file.filename.startsWith('docs/') && file.filename.toLowerCase().endsWith('.md')) || ['README.md', 'CONTRIBUTING.md', 'LICENSE'].includes(file.filename))
+    ? ['docs-only']
+    : ['source-code'];
+}
+
+export function evaluateFeatureRiskGate({ haikuReceipt, riskReceipt, pullRequest, files, repository, branchProtection, checkRuns, statuses = [], reviews }) {
+  const sha = pullRequest?.headSha?.toLowerCase();
+  const validPr = Number.isSafeInteger(pullRequest?.number) && pullRequest.number > 0 && SHA.test(sha ?? '') &&
+    pullRequest.draft !== true && Array.isArray(pullRequest.labels) && pullRequest.labels.includes('agent-proposed');
+  const receiptsMatch = validPr && haikuReceipt?.pr === pullRequest.number && riskReceipt?.pr === pullRequest.number &&
+    haikuReceipt?.headSha === sha && riskReceipt?.headSha === sha && haikuReceipt?.reviewer === bot &&
+    haikuReceipt?.disposition === 'clear' && haikuReceipt.findings === 0 && riskReceipt?.risk === 'low' &&
+    riskReceipt.recommendation === 'not-required' && riskReceipt.haikuFindings === 0;
+  const requiredNames = [...(branchProtection?.required_status_checks?.contexts ?? []), ...(branchProtection?.required_status_checks?.checks ?? []).map(check => check.context)];
+  const protectedBranch = Boolean(branchProtection?.required_status_checks && branchProtection?.required_pull_request_reviews && requiredNames.includes(gateCheck));
+  return featureReviewDecision({
+    candidateSha: validPr ? sha : '',
+    changedAreas: classifyPaths(files),
+    haikuReview: receiptsMatch ? { headSha: sha, reviewer: bot, findings: [] } : null,
+    requiredChecksPassed: protectedBranch && requiredChecksPassed(branchProtection, checkRuns, statuses),
+    requiredReviewsPassed: protectedBranch && requiredReviewsPassed(branchProtection, reviews, pullRequest?.author),
+    allowAutoMerge: repository?.allow_auto_merge === true,
+    protectedBranch
+  });
+}
+
+async function requestJson(url, token, fetchImpl) {
+  const response = await fetchImpl(url, { headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' } });
+  if (!response.ok) return { status: response.status, data: null };
+  return { status: response.status, data: await response.json() };
+}
+
+async function createGateCheck(api, token, sha, decision, fetchImpl) {
+  const response = await fetchImpl(`${api}/check-runs`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'content-type': 'application/json' },
+    body: JSON.stringify({
+      name: gateCheck,
+      head_sha: sha,
+      status: 'completed',
+      conclusion: decision.action === 'request-auto-merge' ? 'success' : decision.action === 'human-review' ? 'neutral' : 'failure',
+      output: { title: `${decision.action}: ${decision.risk}`, summary: `Exact-SHA deterministic gate: ${decision.reason}. ${decision.action === 'request-auto-merge' ? 'GitHub auto-merge may proceed under the required protected-branch checks.' : 'Human review remains the route; no auto-merge was requested.'}` }
+    })
+  });
+  return response.ok;
+}
+
+export async function revokeAutoMergeIfEnabled(pullRequestNodeId, token, fetchImpl = fetch) {
+  if (typeof pullRequestNodeId !== 'string' || !pullRequestNodeId || !token) return { ok: false, disabled: false };
+  const headers = { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'content-type': 'application/json' };
+  const stateResponse = await fetchImpl('https://api.github.com/graphql', {
+    method: 'POST', headers,
+    body: JSON.stringify({ query: 'query($id: ID!) { node(id: $id) { ... on PullRequest { autoMergeRequest { enabledAt } } } }', variables: { id: pullRequestNodeId } })
+  });
+  if (!stateResponse.ok) return { ok: false, disabled: false };
+  const state = await stateResponse.json();
+  const request = state.data?.node?.autoMergeRequest;
+  if (state.errors?.length || !state.data?.node) return { ok: false, disabled: false };
+  if (!request) return { ok: true, disabled: false };
+  const disableResponse = await fetchImpl('https://api.github.com/graphql', {
+    method: 'POST', headers,
+    body: JSON.stringify({ query: 'mutation($id: ID!) { disablePullRequestAutoMerge(input: { pullRequestId: $id }) { pullRequest { number } } }', variables: { id: pullRequestNodeId } })
+  });
+  if (!disableResponse.ok) return { ok: false, disabled: false };
+  const result = await disableResponse.json();
+  return { ok: !result.errors?.length && Boolean(result.data?.disablePullRequestAutoMerge?.pullRequest), disabled: !result.errors?.length };
+}
+
+async function findPullRequestNodeId(repo, issueNumber, token, fetchImpl) {
+  const [owner, name] = repo.split('/');
+  if (!owner || !name) return null;
+  const response = await fetchImpl('https://api.github.com/graphql', {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'content-type': 'application/json' },
+    body: JSON.stringify({
+      query: 'query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { id } } }',
+      variables: { owner, name, number: issueNumber }
+    })
+  });
+  if (!response.ok) return null;
+  const result = await response.json();
+  return result.errors?.length ? null : result.data?.repository?.pullRequest?.id ?? null;
+}
+
+async function listPages(url, token, fetchImpl, limit = 30) {
+  const rows = [];
+  for (let page = 1; page <= limit; page += 1) {
+    const response = await requestJson(`${url}${url.includes('?') ? '&' : '?'}per_page=100&page=${page}`, token, fetchImpl);
+    if (!Array.isArray(response.data)) return null;
+    rows.push(...response.data);
+    if (response.data.length < 100) return rows;
+  }
+  return null;
+}
+
+export async function runFeatureRiskGate({ env = process.env, event: suppliedEvent, fetchImpl = fetch, runGh = spawnSync } = {}) {
+  const event = suppliedEvent ?? JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8'));
+  const repo = env.GITHUB_REPOSITORY;
+  const token = env.GITHUB_TOKEN;
+  const workflowRun = event.workflow_run;
+  const linkedPullRequests = workflowRun?.pull_requests;
+  const issueNumber = linkedPullRequests?.length === 1 ? linkedPullRequests[0].number : null;
+  const upstreamSha = workflowRun?.head_sha?.toLowerCase();
+  if (!repo || !token || workflowRun?.conclusion !== 'success' || !Number.isSafeInteger(issueNumber) || !SHA.test(upstreamSha ?? '')) return { action: 'no-op', reason: 'risk_decision_run_not_bound_to_one_pull_request' };
+  const api = `https://api.github.com/repos/${repo}`;
+
+  const [prResult, comments, files, repository, reviews] = await Promise.all([
+    requestJson(`${api}/pulls/${issueNumber}`, token, fetchImpl),
+    listPages(`${api}/issues/${issueNumber}/comments`, token, fetchImpl),
+    listPages(`${api}/pulls/${issueNumber}/files`, token, fetchImpl),
+    requestJson(`https://api.github.com/repos/${repo}`, token, fetchImpl),
+    listPages(`${api}/pulls/${issueNumber}/reviews`, token, fetchImpl)
+  ]);
+  const pr = prResult.data;
+  if (!pr || !comments || !files || !repository || !reviews) {
+    const nodeId = pr?.node_id ?? await findPullRequestNodeId(repo, issueNumber, token, fetchImpl);
+    const revoke = await revokeAutoMergeIfEnabled(nodeId, token, fetchImpl);
+    const unavailableDecision = {
+      action: revoke.ok ? 'human-review' : 'hold',
+      risk: 'unclassified',
+      reason: revoke.ok ? 'github_evidence_unavailable' : 'github_evidence_unavailable_and_auto_merge_not_revoked'
+    };
+    const sha = SHA.test(pr?.head?.sha ?? '') ? pr.head.sha.toLowerCase() : upstreamSha;
+    if (SHA.test(sha) && !await createGateCheck(api, token, sha, unavailableDecision, fetchImpl)) {
+      return { action: revoke.ok ? 'human-review' : 'hold', risk: 'unclassified', reason: 'github_evidence_unavailable_and_gate_check_unavailable' };
+    }
+    return unavailableDecision;
+  }
+  const sha = pr.head?.sha?.toLowerCase();
+  const riskReceipt = comments.map(comment => parseRiskDecisionReceipt({ body: comment.body, login: comment.user?.login }))
+    .filter(receipt => receipt?.pr === issueNumber && receipt.headSha === sha && receipt.headSha === upstreamSha).at(-1) ?? null;
+  const [protectionResult, checksResult, statusesResult] = await Promise.all([
+    requestJson(`${api}/branches/${encodeURIComponent(pr.base?.ref ?? '')}/protection`, token, fetchImpl),
+    SHA.test(sha ?? '') ? requestJson(`${api}/commits/${sha}/check-runs`, token, fetchImpl) : Promise.resolve({ data: null }),
+    SHA.test(sha ?? '') ? requestJson(`${api}/commits/${sha}/statuses`, token, fetchImpl) : Promise.resolve({ data: null })
+  ]);
+  const haikuReceipt = comments.map(comment => parseHaikuReceipt({ body: comment.body, login: comment.user?.login }))
+    .filter(receipt => receipt?.pr === issueNumber && receipt.headSha === sha && receipt.headSha === upstreamSha).at(-1) ?? null;
+  const decision = evaluateFeatureRiskGate({
+    haikuReceipt,
+    riskReceipt,
+    pullRequest: { number: pr.number, headSha: sha, author: pr.user?.login, baseBranch: pr.base?.ref, draft: pr.draft, labels: (pr.labels ?? []).map(label => label.name) },
+    files,
+    repository,
+    branchProtection: protectionResult.data,
+    checkRuns: checksResult.data?.check_runs,
+    statuses: statusesResult.data,
+    reviews
+  });
+  let revoke = { ok: true, disabled: false };
+  if (decision.action !== 'request-auto-merge') revoke = await revokeAutoMergeIfEnabled(pr.node_id, token, fetchImpl);
+  const checkDecision = revoke.ok ? decision : { ...decision, action: 'hold' };
+  if (!SHA.test(sha ?? '') || !await createGateCheck(api, token, sha, checkDecision, fetchImpl)) {
+    return { action: 'human-review', risk: decision.risk, reason: 'risk_gate_check_unavailable' };
+  }
+  if (!revoke.ok) return { action: 'human-review', risk: decision.risk, reason: 'could_not_revoke_prior_auto_merge' };
+  if (decision.action === 'request-auto-merge') {
+    const result = runGh('gh', ['pr', 'merge', String(issueNumber), '--auto', '--squash', '--match-head-commit', sha, '--repo', repo], { encoding: 'utf8' });
+    if (result.status !== 0) return { action: 'human-review', risk: decision.risk, reason: 'auto_merge_request_failed' };
+  }
+  const summary = `## Feature PR risk gate\n\nPR #${issueNumber} at ${sha ?? 'unknown SHA'}: **${decision.action}** (${decision.risk}; ${decision.reason}).\n\nThe gate used exact-SHA receipts and GitHub protection/check/review evidence. Missing or unavailable evidence fails closed to human review.`;
+  if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `${summary}\n`);
+  return decision;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  runFeatureRiskGate().then(result => process.stdout.write(`${JSON.stringify(result)}\n`)).catch(error => {
+    process.stderr.write(`${error.message}\n`);
+    process.exitCode = 1;
+  });
+}
