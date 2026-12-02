@@ -28,9 +28,9 @@ Branch: `codex/planet-feature-factory`; delivery: extend existing draft PR #148 
 
 ## Tasks
 - T1 (S1): model schema-gap decision and preserve deterministic hold — inline, complete by existing intake+coordinator contracts; no source change needed.
-- T2 (S2): add SHA-bound review/risk decision and fail-closed routing — inline, implementation locally verified; automatic merge remains intentionally unavailable until GitHub exposes verifiable protections and auto-merge is enabled. Live run remains in T4.
+- T2 (S2): add SHA-bound review/risk decision and fail-closed routing — inline, complete locally at commit `bc03c1e`; automatic merge remains intentionally unavailable until GitHub exposes verifiable protections and auto-merge is enabled. Live run remains in T4.
 - T3 (S3): assess v1.4.2 migration and preserve per-workflow permission locks — inline, complete as read-only assessment; broad migration deferred pending permission/model review.
-- T4 (S4): run safe #120/#124-derived simulation and delivery verification — inline, partial; disposable source fixtures #150/#151 created and held; actual GH AW runs and website verification pending.
+- T4 (S4): run safe #120/#124-derived simulation and delivery verification — inline, partial; disposable source fixtures #150/#151 created and held; PR #148 updated through `220c0ed`, remains draft with David requested; normal CI passes, GH AW PR jobs are skipped, production website verification pending.
 
 ## Log
 
@@ -62,3 +62,6 @@ Risk: item 5 (GitHub Actions workflow chaining and merge gating affect delivery 
 
 ### L7 — Keep the shared GH AW action lock deterministic across compiler versions
 The first pushed draft-PR run exposed a compiler-order mismatch: the existing Planet C compile preview ran GH AW v1.2.3, then v1.4.1; those compiles rewrote the repository-wide `.github/aw/actions-lock.json` back to `setup@v1.4.1`, while the newly compiled feature workflows and committed shared action lock use v1.4.2. The compile preview correctly failed its generated-lock freshness diff. Extended its path triggers and static test for the feature workflow sources, added an explicit final v1.4.2 compile stage for Haiku, implementation, and risk decision, so the shared action lock ends at the newest compiler output without upgrading the legacy cosmic-object triage workflow. Local static test passed 5/5; compiling the three feature workflows with v1.4.2 succeeded with the same two known Claude/Copilot catalog/cooldown warnings. Risk: item 5 (CI compiler ordering is part of executable workflow delivery).
+
+### L8 — Re-run hosted checks on the compiler-order fix
+Pushed `220c0ed` to the existing draft PR. The next hosted run passed `compile` (19s), `validate` (25s), `policy` (5s), `browser-smoke` (54s), `browser-worldgen` (4m55s), `slidev-build` (46s), and `slidev-visual` (1m21s). GH AW Haiku jobs were skipped on the draft PR; the new GH AW workflow chain has not executed. The browser-worldgen run is the repo's static preview test, not proof that #150/#151 are published on the production website. PR #148 remains draft, base `main`, and requests David (`davidop`). No protection or main-branch change was made.
