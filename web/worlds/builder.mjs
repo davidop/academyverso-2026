@@ -24,7 +24,7 @@ export function buildWorld(THREE,obj,spec,mission=null,quality='high'){
   const m=add(new THREE.TorusGeometry(radius,tube,8,64),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.72,side:THREE.DoubleSide,depthWrite:false}));
   m.rotation.x=rot;return m;
  }
- function pillarSurface(kind,index,total){
+ function pillarSurface(kind,index,total,feature={}){
   const theta=.62+rand(seed,index+11)*1.7,phi=2*pi*(index/Math.max(total,1)+rand(seed,index+31)*.1);
   const normal=vecOnSphere(THREE,1,theta,phi).normalize();
   const base=new THREE.Group();base.position.copy(normal.clone().multiplyScalar(size*1.025));
@@ -41,7 +41,12 @@ export function buildWorld(THREE,obj,spec,mission=null,quality='high'){
    const dome=add(sphere(1.15,16,10,0,pi*2,0,pi/2),std('#68C5D8',{transparent:true,opacity:.62,side:THREE.DoubleSide,metalness:.45}),base,true);dome.position.y=.1;dome.userData.poi={kind:'dome',title:'Cúpula de la colonia',description:'Cúpula protectora transparente de una colonia futurista.'};
    const edge=add(new THREE.TorusGeometry(1.15,.11,6,28),new THREE.MeshBasicMaterial({color:emissive}),base);edge.rotation.x=pi/2;
   }else if(kind==='forest'){
-   for(let j=0;j<6;j++){const tree=add(new THREE.ConeGeometry(.23,.85,5),std(j%2?'#57CEAB':'#53A1B6',{flatShading:true}),base);tree.position.set((rand(seed,index+j+78)-.5)*1.9,.43,(rand(seed,index+j+125)-.5)*1.9)}
+   for(let j=0;j<6;j++){
+    const color=j%2?'#57CEAB':'#53A1B6',bioluminescent=feature.glow==='bioluminescent';
+    const tree=add(new THREE.ConeGeometry(.23,.85,5),std(color,{flatShading:true,...(bioluminescent?{emissive,emissiveIntensity:.72}: {})}),base);
+    tree.position.set((rand(seed,index+j+78)-.5)*1.9,.43,(rand(seed,index+j+125)-.5)*1.9);
+    if(bioluminescent)tree.userData.worldEffect='bioluminescent-forest';
+   }
   }else if(kind==='crystal'){
    const crystal=add(new THREE.OctahedronGeometry(.42+rand(seed,index+143)*.2,0),std(emissive,{flatShading:true,emissive,emissiveIntensity:.9}),base);
    crystal.position.y=.42;crystal.scale.y=1.8;crystal.rotation.y=rand(seed,index+151)*pi;
@@ -65,6 +70,13 @@ export function buildWorld(THREE,obj,spec,mission=null,quality='high'){
   add(sphere(size*.82,28,20),std('#03040D',{metalness:.1,roughness:1}),group,true);
   for(let j=0;j<3;j++)ring(size*(1.18+j*.32),.18+j*.035,secondary,1.08+j*.16);
   glow(size*1.05,emissive,.14);
+  const planets=spec.features.find(f=>f.kind==='abandoned_planets');
+  if(planets)for(let i=0;i<planets.count;i++){
+   const planet=add(sphere(size*.13+rand(seed,i+901)*size*.035,14,10),std(i%2?'#677185':'#847A70',{roughness:.96}));
+   const angle=2*pi*i/planets.count+.28;
+   planet.position.set(Math.cos(angle)*size*2.35,Math.sin(angle*2)*size*.34,Math.sin(angle)*size*2.35);
+   planet.userData.worldEffect='abandoned-planet';
+  }
  }else if(archetype==='star'){
   add(new THREE.IcosahedronGeometry(size,3),new THREE.MeshBasicMaterial({color:primary}),group,true);
   glow(size*1.21,emissive,.13);glow(size*1.5,secondary,.075);
@@ -94,12 +106,17 @@ export function buildWorld(THREE,obj,spec,mission=null,quality='high'){
  if(['planet','terrestrial','ocean','volcanic','ice','moon'].includes(archetype)){
   for(const f of spec.features){
    const count=Math.min(f.count,4);
-   if(['volcano','floating_city','dome','forest','crystal'].includes(f.kind)){for(let i=0;i<count;i++)pillarSurface(f.kind,i+f.kind.length*10,count)}
+   if(['volcano','floating_city','dome','forest','crystal'].includes(f.kind)){for(let i=0;i<count;i++)pillarSurface(f.kind,i+f.kind.length*10,count,f)}
    else if(f.kind==='craters'){for(let i=0;i<count;i++)craterSurface(i,count)}
    else if(f.kind==='moon'){
     for(let i=0;i<count;i++){const body=add(sphere(.9+i*.13,12,8),std('#B8C8E2',{roughness:1}),group,true);const a=2*pi*i/count+.3;body.position.set(Math.cos(a)*size*(2.3+i*.17),Math.sin(a*2)*size*.33,Math.sin(a)*size*(2.3+i*.17))}
    }else if(f.kind==='ring')ring(size*1.45,.2,secondary,1.12,f.glow==='dawn');
-   else if(f.kind==='aurora')ring(size*1.23,.08,emissive,.9);
+   else if(f.kind==='aurora'&&f.glow==='multicolor'){
+    [primary,secondary,emissive].forEach((color,index)=>{
+     const arc=add(new THREE.TorusGeometry(size*1.23,.08,8,24,2*pi/3),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.88,side:THREE.DoubleSide,depthWrite:false}));
+     arc.rotation.set(.9,0,index*2*pi/3);arc.userData.worldEffect='multicolor-aurora';
+    });
+   }else if(f.kind==='aurora')ring(size*1.23,.08,emissive,.9);
    else if(f.kind==='satellite'){
     for(let i=0;i<count;i++){const satellite=add(new THREE.BoxGeometry(.4,.28,.55),std('#8AB3D3',{metalness:.6}),group,true);satellite.position.set(size*1.75*(i%2?1:-1),size*.3*i,size*1.1);const panel=add(new THREE.BoxGeometry(1.8,.04,.55),std('#3D83B1',{metalness:.4}),satellite);panel.position.x=.9}
    }
