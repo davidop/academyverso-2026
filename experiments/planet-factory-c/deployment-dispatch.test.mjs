@@ -46,3 +46,11 @@ test('all outstanding linked sources across historical feature PRs are independe
  assert.equal(selected.kind,'generate');
  await assert.rejects(selectedDeploymentReplay(api,event,{sourceIssue:21,featureIssue:45,pullRequest:8},bot),/snapshot|link/);
 });
+
+test('production environment alone is insufficient if deployed revision is not on main',async()=>{
+ const {api}=fixture();
+ await assert.rejects(discoverDeploymentReplays(async(method,path,payload,allow404)=>{
+  if(path==='/compare/'+sha+'...main')return {status:'diverged'};
+  return api(method,path,payload,allow404);
+ },event,'davidop/academyverso-2026',bot),/ancestor of main/);
+});

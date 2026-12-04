@@ -21,6 +21,8 @@ export async function verifyProductionDeployment(api,event){
  const current=await api('GET','/deployments/'+d.id);
  const statuses=await api('GET','/deployments/'+d.id+'/statuses?per_page=1');
  if(current.sha!==d.sha||current.environment!=='github-pages'||statuses?.[0]?.state!=='success'||statuses[0].environment!=='github-pages')throw Error('Production deployment is not currently successful at the exact revision');
+ const main=await api('GET','/compare/'+d.sha+'...main');
+ if(!['ahead','identical'].includes(main?.status))throw Error('Production deployment revision is not an ancestor of main');
  return {id:d.id,state:'success',sha:d.sha};
 }
 export async function productionEventForId(api,id){
@@ -64,7 +66,7 @@ async function evaluateSource(api,deployment,feature,sourceIssue,comments,bot){
   return {replay,kind:'resume',plan};
  }
  if(hasPreparedForOtherDeployment(comments,bot,replay))throw Error('A previous prepared receipt requires its original deployment; no new inference permitted');
- if(stages.includes('planet:ready'))return {replay,kind:'already-published'};
+ if(stages.includes('planet:ready'))throw Error('Terminal source without an exact verified receipt; no new publication permitted');
  return {replay:authorizeDeploymentReplay(input),kind:'generate'};
 }
 async function allMergedFeaturePRs(api,repo){

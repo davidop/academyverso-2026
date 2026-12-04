@@ -37,7 +37,7 @@ function sourceCommentMatches(comments,user,featureIssue,digest){
 }
 function snapshotMatches(comments,trustedTriageBot,issue,digest){
 return Array.isArray(comments)&&comments.some(comment=>(comment?.user==='github-actions[bot]'||comment?.user===trustedTriageBot)&&typeof comment.body==='string'&&
-  (comment.body.includes('<!-- academyverso-planet-source-snapshot:v1 -->')||/^\[academyverso-planet-source-snapshot:v1\]$/m.test(comment.body))&&
+  (comment.body.includes('<!-- academyverso-planet-source-snapshot:v1 -->')||/^\[academyverso-planet-source-snapshot:v1\]$/m.test(comment.body)||(comment.user===trustedTriageBot&&/^\[planet-feature-source:v1\]$/m.test(comment.body)))&&
   hasLine(comment.body,'source-issue',String(issue))&&hasLine(comment.body,'source-body-sha256',digest));
 }
 function completedReplay(comments,user,key,body){

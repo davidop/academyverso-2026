@@ -83,7 +83,7 @@ test('authorized deployment replay snapshots only the exact held source and rout
     if (method === 'GET' && path === '/deployments/501/statuses?per_page=1') return [{ state: 'success', environment: 'github-pages' }];
     if (method === 'GET' && path.startsWith('/search/issues?')) return { total_count: 1, items: [{ number: 7 }] };
     if (method === 'GET' && path === '/pulls/7') return { number: 7, merged_at: '2026-12-01T10:00:00Z', state: 'closed', base:{ref:'main'}, merge_commit_sha: mergeSha, body: 'Implements feature request #44', labels: [{ name: 'agent-proposed' }] };
-    if (method === 'GET' && path === `/compare/${mergeSha}...${deploymentSha}`) return { status: 'ahead' };
+    if (method === 'GET' && (path === `/compare/${mergeSha}...${deploymentSha}`||path===`/compare/${deploymentSha}...main`)) return { status: 'ahead' };
     if (method === 'GET' && path === '/issues/44') return featureIssueSnapshot;
     if (method === 'GET' && path === '/issues/18') return sourceIssueSnapshot;
     if (method === 'GET' && path === '/issues/18/comments?per_page=100&page=1') return sourceComments;
@@ -173,4 +173,10 @@ test('deduplicated requester is independently authenticated by trusted source li
  assert.equal(v.sourceIssue,19);
  assert.equal(v.sourceBodySha256,nextHash);
  assert.throws(()=>authorizeDeploymentReplay({...input(),sourceIssue:next,sourceComments:[{...comment,user:'unknown'}]}),/source link/);
+});
+
+test('visible trusted source link also proves snapshot when safe outputs strip HTML comments',()=>{
+ const appComment={user:'triage-bot[bot]',body:'[planet-feature-source:v1]\nfeature-request: #44\nsource-issue: 18\nsource-body-sha256: '+bodySha};
+ assert.equal(authorizeDeploymentReplay({...input(),sourceComments:[appComment]}).action,'replay');
+ assert.throws(()=>authorizeDeploymentReplay({...input(),sourceComments:[{...appComment,user:'untrusted'}]}),/snapshot|link/);
 });

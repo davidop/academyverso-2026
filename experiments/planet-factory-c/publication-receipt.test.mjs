@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sourceBodySha256, deploymentReplayKey } from './replay.mjs';
 import { publishReplayWithReceipt, loadReplayPublicationReceipt } from './publication-receipt.mjs';
+import { selectedDeploymentReplay } from './deployment-dispatch.mjs';
+import { admitDeploymentReplay } from './stages.mjs';
+import { fallbackWorldSpec } from '../../web/worlds/spec.mjs';
 
 const original = 'Original held body';
 const finalBody = 'Curated body with publication marker';
@@ -110,4 +113,40 @@ test('a prepared receipt refuses a source body changed to neither exact original
   await publishReplayWithReceipt(api, recovered, 'factory-app[bot]');
   assert.deepEqual(state.issue.labels, ['cosmic-object','planet:ready']);
   assert.equal(state.comments.filter(c=>c.body===plan.expectedComment).length, 1);
+});
+
+test('a new deployment replay run recovers the exact gated receipt after body PATCH or ready label, without regeneration',async()=>{
+ const candidate=JSON.stringify(fallbackWorldSpec({issue_number:18,type:'planeta',description:'Planeta con tres lunas',name:'Nexus'}));
+ const candidateSha=sourceBodySha256(candidate);
+ const exactPlan={...plan,specSha256:candidateSha,expectedComment:plan.expectedComment.replace(specHash,candidateSha)+
+  '\nfactory-issue: 18\nfactory-spec-base64: '+Buffer.from(candidate).toString('base64url')+'\nfactory-replay-source-body-sha256: '+originalHash};
+ const event={deployment:{id:501,sha:replay.deploymentSha,environment:'github-pages'},deployment_status:{state:'success',environment:'github-pages'}};
+ const selection={sourceIssue:18,featureIssue:44,pullRequest:7};
+ const bot='factory-app[bot]';
+ for(const failAfter of ['PATCH /issues/18','POST /issues/18/labels']){
+  const {state,api:publicationApi}=fixture({failAfter});
+  state.comments.push({id:1,user:{login:bot},body:'[planet-feature-source:v1]\nfeature-request: #44\nsource-issue: 18\nsource-body-sha256: '+originalHash});
+  const api=async(method,path,payload,allow404)=>{
+   if(path==='/deployments/501')return {sha:replay.deploymentSha,environment:'github-pages'};
+   if(path==='/deployments/501/statuses?per_page=1')return [{state:'success',environment:'github-pages'}];
+   if(path==='/pulls/7')return {state:'closed',merged_at:'2026-12-01',base:{ref:'main'},merge_commit_sha:replay.mergeSha,body:'Fixes #44',labels:['agent-proposed']};
+   if(path.startsWith('/compare/'))return {status:'ahead'};
+   if(path==='/issues/44')return {number:44,state:'closed',labels:['feature-request'],body:'Originating planet request: #18\nSource issue body SHA-256: '+originalHash};
+   return publicationApi(method,path,payload,allow404);
+  };
+  await assert.rejects(publishReplayWithReceipt(api,exactPlan,bot),/simulated lost response/);
+  const callsBefore=state.calls.length;
+  const admitted=await admitDeploymentReplay(api,event,'davidop/academyverso-2026',bot,undefined,selection);
+  assert.equal(admitted.admitted,false);
+  assert.equal(admitted.resume,true);
+  assert.equal(state.calls.slice(callsBefore).some(c=>c.method!=='GET'),false);
+  const recovered=await selectedDeploymentReplay(api,event,selection,bot);
+  assert.equal(recovered.kind,'resume');
+  assert.equal(recovered.plan.specSha256,candidateSha);
+  assert.equal(recovered.plan.expectedBody,finalBody);
+  await publishReplayWithReceipt(api,recovered.plan,bot);
+  assert.deepEqual(state.issue.labels,['cosmic-object','planet:ready']);
+  assert.equal(state.comments.filter(c=>c.body===exactPlan.expectedComment).length,1);
+  assert.equal((await selectedDeploymentReplay(api,event,selection,bot)).kind,'already-published');
+ }
 });

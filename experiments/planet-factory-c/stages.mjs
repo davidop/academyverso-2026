@@ -108,7 +108,8 @@ export async function verifyLiveDeploymentReplay(api,replay){
  const statuses=await api('GET',`/deployments/${replay.deploymentId}/statuses?per_page=1`);
  const pr=await api('GET',`/pulls/${replay.pullRequest}`);
  const compare=await api('GET',`/compare/${replay.mergeSha}...${replay.deploymentSha}`);
- if(deployment.sha!==replay.deploymentSha||deployment.environment!=='github-pages'||statuses?.[0]?.environment!=='github-pages'||statuses?.[0]?.state!=='success'||!pr.merged_at||pr.merge_commit_sha?.toLowerCase()!==replay.mergeSha||!['ahead','identical'].includes(compare?.status))throw Error('Feature deployment is no longer verified at the authorized revision');
+ const main=await api('GET',`/compare/${replay.deploymentSha}...main`);
+ if(deployment.sha!==replay.deploymentSha||deployment.environment!=='github-pages'||statuses?.[0]?.environment!=='github-pages'||statuses?.[0]?.state!=='success'||!pr.merged_at||pr.merge_commit_sha?.toLowerCase()!==replay.mergeSha||!['ahead','identical'].includes(compare?.status)||!['ahead','identical'].includes(main?.status))throw Error('Feature deployment is no longer verified at the authorized revision');
  return true;
 }
 export async function admitDeploymentReplay(api,deploymentEvent,repo,trustedTriageBot,snapshotPath='planet-input/replay/authorization.json',selection){
