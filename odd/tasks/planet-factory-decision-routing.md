@@ -30,7 +30,7 @@ Branch: `codex/planet-feature-factory`; delivery: extend existing draft PR #148 
 - T1 (S1): model schema-gap decision and preserve deterministic hold — inline, partial; documented canonical WorldSpec capabilities and #120/#124 limitations and pinned uncertain/duplicate hold semantics in tests, but live intake execution still depends on activating the draft workflows in T4.
 - T2 (S2): add SHA-bound review/risk decision and fail-closed routing — inline, complete locally at commit `bc03c1e`; automatic merge remains intentionally unavailable until GitHub exposes verifiable protections and auto-merge is enabled. Live run remains in T4.
 - T3 (S3): assess v1.4.2 migration and preserve per-workflow permission locks — inline, complete as read-only assessment; broad migration deferred pending permission/model review.
-- T4 (S4): run safe #120/#124-derived simulation and delivery verification — inline, partial; disposable source fixtures #150/#151 created and held; PR #148 remains draft with David requested; standard CI passes and the public site shows #130/#131/#133, but GH AW PR jobs are skipped and the held fixtures are not published.
+- T4 (S4): run safe #120/#124-derived simulation and delivery verification — inline, partial; disposable source fixtures #150/#151 created and held; PR #148 is open with David requested but is currently no longer Draft despite the earlier instruction; standard CI passes and the public site shows #130/#131/#133, but GH AW PR jobs are skipped and the held fixtures are not published.
 
 ## Log
 
@@ -78,3 +78,8 @@ Live GH AW execution remains unverified because PR #148 is Draft and the updated
 
 ### L11 — Pin uncertain and duplicate capability routing
 Independent verification identified an S1 coverage gap: the prompt already kept uncertain requests held and safe outputs already deduplicated by title, but tests did not pin those contracts. Added assertions for hold-only uncertain outcomes, canonical sorted capability titles, safe-output `deduplicate-by-title`, and stable duplicate titles across different source issue/text. The targeted `node --test experiments/planet-feature-factory/contract.test.mjs` now passes 10/10. No workflow behavior or permissions changed; end-to-end execution remains pending normal PR activation.
+
+### L12 — Normalize workflow fixtures for Windows checkouts
+After fast-forwarding to `be4335e`, the combined local test run exposed two failures in `experiments/planet-factory-c/contract.test.mjs`: the static assertions split LF-only strings while this Windows checkout uses CRLF (`core.autocrlf=true`). Normalized the in-memory workflow text to LF before those assertions. RED was observed before the test-only fix; the focused contract suite then passed 32/32 and the related combined suite passed 88/88. `git diff --check` passes. No runtime/workflow behavior changed. The live site still renders 16 D1-backed objects, including #130, #131, and #133; held fixtures #150/#151 are not listed, as expected. Current GitHub state differs from the earlier task instruction: PR #148 now reports `isDraft=false` with David requested; no PR state change was made during this continuation. GH AW checks remain skipped in the latest observed PR check rollup, so live feature workflow execution is still not proven.
+
+Risk: none (the diff changes only static-test input normalization and task evidence; no shared runtime, workflow behavior, permission, or deployment behavior changes).

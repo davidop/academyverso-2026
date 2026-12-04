@@ -298,7 +298,7 @@ test('static floating cities are supported but unsupported gravitational behavio
  assert.equal(prepareRawIssue({type:'planeta',alias:'QA',name:'Nexus',description:'ciudades que levitan gracias a minerales gravitacionales'}).hold_reason,'unsupported_capability');
 });
 test('shared coordinator retains pending arrivals and delegates OIDC only to required reusable calls',()=>{
- const source=readFileSync(new URL('./coordinator.yml',import.meta.url),'utf8');
+ const source=readFileSync(new URL('./coordinator.yml',import.meta.url),'utf8').replace(/\r\n/g,'\n');
  assert.match(source,/cancel-in-progress: false\n  queue: max/);
  for(const job of ['construct','review']){
   const block=source.split('\n  '+job+':\n')[1].split(/\n  [a-z][\w-]*:\n/)[0];
@@ -318,7 +318,7 @@ test('public intake admits all repository roles while retaining the four form fi
 });
 
 test('deployment dispatcher owns actions write and resumes receipts without design/build/review',()=>{
- const source=readFileSync(new URL('./coordinator.yml',import.meta.url),'utf8');
+ const source=readFileSync(new URL('./coordinator.yml',import.meta.url),'utf8').replace(/\r\n/g,'\n');
  const block=name=>source.split('\n  '+name+':\n')[1].split(/\n  [a-z][\w-]*:\n/)[0];
  assert.match(block('dispatch-deployment'),/actions: write/);
  assert.equal((source.match(/actions: write/g)||[]).length,1);
