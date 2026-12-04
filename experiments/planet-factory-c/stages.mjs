@@ -81,6 +81,8 @@ export async function snapshotSourceIssue(event,api,trustedBot=process.env.EXPEC
  const current=await api('GET','/issues/'+number);
  const labels=current.labels.map(label=>typeof label==='string'?label:label.name);
  if(current.state!=='open'||current.pull_request||!labels.includes('cosmic-object')||current.body!==issue.body)throw Error('Source issue body changed or is not eligible for a snapshot');
+ if(approvedSignal&&labels.some(label=>label.toLowerCase()==='planet:held'))throw Error('Held source issue cannot be admitted');
+ if(approvedSignal&&!labels.some(label=>label.toLowerCase()==='planet:capability-approved'))throw Error('Capability approval label is no longer present');
  const digest=sourceBodySha256(issue.body),expected=sourceSnapshotComment(number,digest);
  for(let page=1;page<=20;page++){
   const comments=await api('GET',`/issues/${number}/comments?per_page=100&page=${page}`);
