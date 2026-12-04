@@ -79,7 +79,7 @@ test('normal admission requires the trusted capability preflight label event',()
   const event={action:'labeled',label:{name:'planet:capability-approved'},sender:{login:'triage-app[bot]'},issue:{number:63,state:'open',labels:[{name:'planet:capability-approved'}],body}};
   assert.equal(prepareProposal(event).issue_number,63);
   assert.throws(()=>prepareProposal({...event,issue:{...event.issue,labels:[...event.issue.labels,{name:'planet:held'}]}}),/Invalid capability approval event/);
-  assert.throws(()=>prepareProposal({...event,issue:{...event.issue,labels:[{name:'Planet:Held'}]}}),/Invalid capability approval event/);
+  assert.throws(()=>prepareProposal({...event,issue:{...event.issue,labels:[{name:'planet:capability-approved'},{name:'Planet:Held'}]}}),/Invalid capability approval event/);
   assert.throws(()=>prepareProposal({...event,issue:{...event.issue,labels:undefined}}),/Invalid capability approval event/);
   assert.throws(()=>prepareProposal({...event,issue:{...event.issue,labels:'planet:capability-approved'}}),/Invalid capability approval event/);
   assert.throws(()=>prepareProposal({...event,sender:{login:'attacker'}}),/Invalid capability approval event/);
