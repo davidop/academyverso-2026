@@ -33,7 +33,13 @@ const proposal={type:'planeta',alias:'Comandante Python',name:'Pythonia',descrip
 
 async function create(env,number){
  const realFetch=globalThis.fetch;
- globalThis.fetch=async()=>new Response(JSON.stringify({number,html_url:`https://github.com/davidop/academyverso-2026/issues/${number}`}),{status:201});
+ globalThis.fetch=async(url,init)=>{
+  assert.match(String(url),/\/repos\/davidop\/academyverso-2026\/issues$/);
+  assert.equal(init.method,'POST');
+  const payload=JSON.parse(init.body);
+  assert.deepEqual(payload.labels,['cosmic-object'],'creation must include intake label atomically');
+  return new Response(JSON.stringify({number,html_url:`https://github.com/davidop/academyverso-2026/issues/${number}`}),{status:201});
+ };
  try{
   const res=await worker.fetch(new Request(API+'/api/create',{method:'POST',headers:{'content-type':'application/json','cf-connecting-ip':'203.0.113.'+number},body:JSON.stringify(proposal)}),env,ctx);
   return {status:res.status,body:await res.json()};

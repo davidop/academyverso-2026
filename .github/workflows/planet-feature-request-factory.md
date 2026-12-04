@@ -3,11 +3,14 @@ description: Report unsupported planet capabilities and create or link one dedup
 on:
   issues:
     types: [opened, reopened]
+  roles: [admin, maintainer, write, triage, read]
 if: >-
   vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true' &&
   !github.event.issue.pull_request &&
   contains(github.event.issue.labels.*.name, 'cosmic-object') &&
   contains(github.event.issue.body, '### Tipo de objeto') &&
+  contains(github.event.issue.body, '### Alias del explorador') &&
+  contains(github.event.issue.body, '### Nombre del objeto') &&
   contains(github.event.issue.body, '### Descripción creativa')
 permissions:
   contents: read
