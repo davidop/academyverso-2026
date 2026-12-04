@@ -3,8 +3,12 @@ on:
   pull_request:
     paths:
       - 'experiments/planet-factory-c/**'
+      - 'experiments/planet-feature-factory/**'
       - '.github/workflows/planet-c-*.md'
+      - '.github/workflows/planet-feature-*.md'
+      - '.github/workflows/planet-feature-*.lock.yml'
       - '.github/workflows/planet-c-validate.yml'
+      - '.github/aw/actions-lock.json'
       - '.github/workflows/cosmic-object-triage.md'
       - 'worker/**'
 permissions:
@@ -20,27 +24,55 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
-      - run: node --test experiments/planet-factory-c/contract.test.mjs experiments/planet-factory-c/triage-workflow.test.mjs worker/test/factory-ingest.test.mjs
+      - run: node --test experiments/planet-factory-c/contract.test.mjs experiments/planet-factory-c/replay.test.mjs experiments/planet-factory-c/publication-receipt.test.mjs experiments/planet-factory-c/deployment-dispatch.test.mjs experiments/planet-factory-c/triage-workflow.test.mjs worker/test/factory-ingest.test.mjs worker/test/triage-visibility.test.mjs
       - run: python scripts/test_d1_migrations.py
-      - name: Install pinned compiler
+      - name: Install legacy workflow compiler
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh extension install github/gh-aw --pin v1.2.3
-      - name: Compile the three workflows
+      - name: Compile legacy Planet C and issue triage workflows
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          for file in .github/workflows/planet-c-{design,build,review}.md; do
+          gh aw compile .github/workflows/planet-c-design.md
+          test -s .github/workflows/planet-c-design.lock.yml
+          gh aw compile .github/workflows/cosmic-object-triage.md
+          test -s .github/workflows/cosmic-object-triage.lock.yml
+      - name: Install compiler for Planet C build and review
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh extension remove github/gh-aw
+          gh extension install github/gh-aw --pin v1.4.1
+      - name: Compile Planet C build and review workflows
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for file in .github/workflows/planet-c-{build,review}.md; do
             gh aw compile "$file"
             test -s "${file%.md}.lock.yml"
           done
-          gh aw compile .github/workflows/cosmic-object-triage.md
-          test -s .github/workflows/cosmic-object-triage.lock.yml
           cp experiments/planet-factory-c/coordinator.yml .github/workflows/planet-factory-c.yml
+      - name: Install compiler for Planet feature workflows
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh extension remove github/gh-aw
+          gh extension install github/gh-aw --pin v1.4.2
+      - name: Compile Planet feature workflows
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for file in .github/workflows/planet-feature-{haiku-review,implementation,request-factory,risk-decision}.md; do
+            gh aw compile "$file"
+            test -s "${file%.md}.lock.yml"
+          done
       - name: Committed locks and coordinator match their sources
         # Lo que se ejecuta son los .lock.yml: si alguien edita el .md y no recompila, el CI debe fallar.
-        run: git diff --exit-code -- .github/workflows/
+        run: git diff --exit-code -- .github/aw/actions-lock.json .github/workflows/
       - name: Inventory compiler-selected Action versions
         run: |
           grep -E 'uses: (actions/|github/)' .github/workflows/planet-c-*.lock.yml .github/workflows/cosmic-object-triage.lock.yml | sort -u || true
@@ -52,7 +84,11 @@ jobs:
               perms=j["permissions"]
               abort("Unexpected write-all permission in #{p} job #{name}") if perms=="write-all"
               if perms.is_a?(Hash)
-                unexpected=perms.select { |scope,value| value=="write" && !(p.end_with?("cosmic-object-triage.lock.yml") && ["activation","conclusion","safe_outputs"].include?(name) && scope=="issues") }
+                    unexpected=perms.select { |scope,value|
+                      triage_issue_write = p.end_with?("cosmic-object-triage.lock.yml") && ["activation","conclusion","safe_outputs"].include?(name) && scope=="issues"
+                      generated_aw_oidc = ["planet-c-build.lock.yml","planet-c-review.lock.yml"].any? { |workflow| p.end_with?(workflow) } && ["activation","conclusion"].include?(name) && scope=="id-token"
+                      value=="write" && !(triage_issue_write || generated_aw_oidc)
+                    }
                 abort("Unexpected write permission in #{p} job #{name}: #{unexpected}") unless unexpected.empty?
               end
             }
@@ -63,6 +99,8 @@ jobs:
           name: planet-c-compiled-preview
           path: |
             .github/workflows/planet-c-*.lock.yml
+            .github/workflows/planet-feature-*.lock.yml
+            .github/aw/actions-lock.json
             .github/workflows/planet-factory-c.yml
             .github/workflows/cosmic-object-triage.lock.yml
           if-no-files-found: error

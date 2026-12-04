@@ -28,6 +28,11 @@ test('replay writes require default-branch dispatch and the generated coordinato
  const source=readFileSync(new URL('./coordinator.yml',import.meta.url),'utf8');
  const generated=readFileSync(new URL('../../.github/workflows/planet-factory-c.yml',import.meta.url),'utf8');
  assert.equal(generated,source);
+ assert.match(source,/^  deployment_status:\r?\n    types: \[success\]/m,'successful deployment must enter the existing coordinator');
+ assert.match(source,/group: planet-factory-coordinator-\$\{\{ github\.repository \}\}/,'all coordinator events must serialize per repository');
+ assert.match(source,/deployments: read/,'replay discovery must have read-only deployment access');
+ assert.match(source,/needs\.prepare\.outputs\.replay_admitted == 'true'/,'only admitted deployment replays may publish');
+ assert.match(source,/needs\.publish\.result != 'success'/,'failed replay must not be marked complete');
  const jobs=[...source.matchAll(/^  ([a-z][\w-]*):\r?$/gm)];
  const jobBlock=name=>{
   const index=jobs.findIndex(match=>match[1]===name);
@@ -36,6 +41,13 @@ test('replay writes require default-branch dispatch and the generated coordinato
  };
  for(const name of ['prepare','publish','terminal'])
   assert.match(jobBlock(name),/inputs\.mode == 'replay'.*github\.ref == 'refs\/heads\/main'/,`${name} must reject replay from a non-default ref`);
+});
+test('issue admission is driven only by the trusted capability-approval label',()=>{
+ const source=readFileSync(new URL('./coordinator.yml',import.meta.url),'utf8');
+ assert.match(source,/^  issues:\r?\n    types: \[labeled\]/m);
+ assert.match(source,/github\.event\.label\.name == 'planet:capability-approved'/);
+ assert.match(source,/github\.event\.sender\.login == vars\.ACADEMYVERSO_TRIAGE_BOT/);
+ assert.doesNotMatch(source,/github\.event\.action == 'opened'/);
 });
 
 import {prepareProposal,prepareReplayProposal} from './prepare.mjs';
@@ -58,6 +70,17 @@ test('fixture selection and deterministic preparation',()=>{
  assert.throws(()=>classifyBrief({decision:'accept',concept:'Sin marcador',requirements:[]},p));
  assert.equal(classifyBrief({decision:'reject',concept:'No apta',requirements:[]},p),'reject');
 });
+test('normal admission requires the trusted capability preflight label event',()=>{
+ const data={type:'planeta',alias:'QA',name:'Nexus',description:'Planeta oceánico con tres lunas'};
+ const body=issueBody(data),previousBot=process.env.EXPECTED_BOT;
+ process.env.EXPECTED_BOT='triage-app[bot]';
+ try{
+  const event={action:'labeled',label:{name:'planet:capability-approved'},sender:{login:'triage-app[bot]'},issue:{number:63,state:'open',labels:[{name:'planet:capability-approved'}],body}};
+  assert.equal(prepareProposal(event).issue_number,63);
+  assert.throws(()=>prepareProposal({...event,sender:{login:'attacker'}}),/Invalid capability approval event/);
+  assert.throws(()=>prepareProposal({...event,label:{name:'planet:held'}}),/Invalid capability approval event/);
+ }finally{if(previousBot===undefined)delete process.env.EXPECTED_BOT;else process.env.EXPECTED_BOT=previousBot;}
+});
 test('labels are a projection, never a way to bypass sequencing',()=>{
  assert.deepEqual(labelPlan(['cosmic-object','planet:admission'],'planet:design'),{add:'planet:design',remove:['planet:admission']});
  assert.throws(()=>labelPlan(['planet:design'],'planet:ready'));
@@ -68,6 +91,9 @@ test('only a deliberately reopened held issue can restart at admission',()=>{
  assert.deepEqual(labelPlan(['planet:held'],'planet:admission',{allowHeldRetry:true}),{add:'planet:admission',remove:['planet:held']});
  assert.throws(()=>labelPlan(['planet:held'],'planet:admission'));
  assert.throws(()=>labelPlan(['planet:ready'],'planet:admission',{allowHeldRetry:true}));
+});
+test('capability-approved intake can re-admit a previously held issue exactly once',()=>{
+ assert.deepEqual(labelPlan(['cosmic-object','planet:held','planet:capability-approved'],'planet:admission',{allowHeldRetry:true}),{add:'planet:admission',remove:['planet:held','planet:capability-approved']});
 });
 test('publication binds exact candidate, issue snapshot, curated text and review',()=>{
  const data={type:'planeta',alias:'QA',name:'Nexus',description:'Planeta oceánico con tres lunas'};
@@ -96,6 +122,37 @@ test('raw intake accepts bounded descriptions for normalization and holds determ
  const admitted=prepareProposal(event);
  assert.ok(admitted.description.length>280);
  assert.equal(prepareProposal({...event,issue:{...event.issue,body:issueBody({type:'planeta',alias:'QA',name:'Nexus',description:'Portal dimensional junto a un océano azul'})}}).hold_reason,'unsupported_capability');
+});
+test('known unsupported details in #120 and #124 are held before a partial WorldSpec can publish',()=>{
+ const requests=[
+  ...[
+   'mares nacarados, cascadas que ascienden hacia el cielo.',
+   'formaciones cristalinas que almacenan la luz de sus tres lunas.',
+   'nubes tornasoladas y pequeñas partículas luminosas que flotan como polvo de estrellas.',
+   'edificios de cristal translúcido y viviendas dentro de flores gigantes.',
+   'Un planeta con puentes suspendidos.',
+   'ciudades que levitan gracias a minerales gravitacionales.',
+   'animales transparentes con constelaciones en su interior.',
+   'Un planeta con medusas voladoras.',
+   'árboles de hojas metálicas.',
+   'flores que emiten melodías al abrirse.',
+   'paisajes evolucionan con los sueños, los recuerdos.',
+   'surrealismo, solarpunk, fantasía cósmica y futurismo orgánico.',
+   'texturas aterciopeladas, superficies holográficas y formas imposibles.'
+  ].map(description=>({number:120,type:'planeta',description})),
+  ...[
+   'Un agujero negro no devora materia, sino información: absorbe los datos de civilizaciones enteras.',
+   'Aprende de sus errores y genera ecosistemas nuevos a partir del conocimiento.',
+   'El primer agente autónomo que consiguió escapar de sus propias instrucciones.'
+  ].map(description=>({number:124,type:'agujero-negro',description}))
+ ];
+ for(const [index,request] of requests.entries()){
+  const body=issueBody({type:request.type,alias:'QA',name:'Nexus',description:request.description});
+  const proposal=prepareProposal({action:'opened',issue:{number:request.number+index,state:'open',body}});
+  assert.equal(proposal.hold_reason,'unsupported_capability',`unsupported details from #${request.number} must remain held`);
+  const bytes=Buffer.from('schema-valid partial candidate');
+  assert.throws(()=>publication(proposal,{decision:'accept',concept:'Partial world',requirements:[]},{value:{},bytes,digest:hash(bytes)},{decision:'approve',spec_sha256:hash(bytes),findings:[]},body),/Held proposal cannot be published/);
+ }
 });
 test('compatible feature mentions do not contradict the selected object type',()=>{
  const description='Un planeta con una luna brillante.';
@@ -232,4 +289,40 @@ test('workflow dispatch replay CLI consumes its admission snapshot and emits the
  assert.equal(proposal.source,'issue');
  assert.equal(proposal.issue_number,142);
  assert.equal(proposal.body_sha256,hash(body));
+});
+
+test('static floating cities are supported but unsupported gravitational behavior stays held',()=>{
+ for(const description of ['Planeta con ciudades flotantes','Planet with floating cities']){
+  assert.equal(prepareRawIssue({type:'planeta',alias:'QA',name:'Nexus',description}).hold_reason,null);
+ }
+ assert.equal(prepareRawIssue({type:'planeta',alias:'QA',name:'Nexus',description:'ciudades que levitan gracias a minerales gravitacionales'}).hold_reason,'unsupported_capability');
+});
+test('shared coordinator retains pending arrivals and delegates OIDC only to required reusable calls',()=>{
+ const source=readFileSync(new URL('./coordinator.yml',import.meta.url),'utf8').replace(/\r\n/g,'\n');
+ assert.match(source,/cancel-in-progress: false\n  queue: max/);
+ for(const job of ['construct','review']){
+  const block=source.split('\n  '+job+':\n')[1].split(/\n  [a-z][\w-]*:\n/)[0];
+  assert.match(block,/id-token: write/);
+ }
+ assert.equal((source.match(/id-token: write/g)||[]).length,2);
+});
+
+test('public intake admits all repository roles while retaining the four form fields and atomic label',()=>{
+ const intake=readFileSync(new URL('../../.github/workflows/planet-feature-request-factory.md',import.meta.url),'utf8');
+ const form=readFileSync(new URL('../../.github/ISSUE_TEMPLATE/crear-objeto.yml',import.meta.url),'utf8');
+ assert.match(intake,/roles: \[admin, maintainer, write, triage, read\]/);
+ assert.match(form,/^labels: \[cosmic-object\]$/m);
+ for(const field of ['Tipo de objeto','Alias del explorador','Nombre del objeto','Descripción creativa'])assert.ok(intake.includes("contains(github.event.issue.body, '### "+field+"')"));
+ assert.match(intake,/github-app:/);
+ assert.match(intake,/allowed: \[planet:capability-approved, planet:held\]/);
+});
+
+test('deployment dispatcher owns actions write and resumes receipts without design/build/review',()=>{
+ const source=readFileSync(new URL('./coordinator.yml',import.meta.url),'utf8').replace(/\r\n/g,'\n');
+ const block=name=>source.split('\n  '+name+':\n')[1].split(/\n  [a-z][\w-]*:\n/)[0];
+ assert.match(block('dispatch-deployment'),/actions: write/);
+ assert.equal((source.match(/actions: write/g)||[]).length,1);
+ assert.match(block('resume-publication'),/outputs\.resume == 'true'/);
+ assert.match(block('resume-publication'),/stages\.mjs resume/);
+ assert.doesNotMatch(block('resume-publication'),/COPILOT_GITHUB_TOKEN|planet-c-build|planet-c-review/);
 });
