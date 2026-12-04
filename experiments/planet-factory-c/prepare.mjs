@@ -108,7 +108,7 @@ if(process.argv[1]&&import.meta.url===new URL('file://'+process.argv[1]).href){
  const output=line=>{if(process.env.GITHUB_OUTPUT)appendFileSync(process.env.GITHUB_OUTPUT,line+'\n')};
  let proposal;
  try{
-  if(eventName==='deployment_status'){
+  if(eventName==='workflow_dispatch'&&process.env.DEPLOYMENT_REPLAY_MODE==='true'){
    const authorization=JSON.parse(readFileSync('planet-input/replay/authorization.json','utf8'));
    proposal=prepareDeploymentReplay(authorization);
   }else if(replay){

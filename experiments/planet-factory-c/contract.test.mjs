@@ -316,3 +316,13 @@ test('public intake admits all repository roles while retaining the four form fi
  assert.match(intake,/github-app:/);
  assert.match(intake,/allowed: \[planet:capability-approved, planet:held\]/);
 });
+
+test('deployment dispatcher owns actions write and resumes receipts without design/build/review',()=>{
+ const source=readFileSync(new URL('./coordinator.yml',import.meta.url),'utf8');
+ const block=name=>source.split('\n  '+name+':\n')[1].split(/\n  [a-z][\w-]*:\n/)[0];
+ assert.match(block('dispatch-deployment'),/actions: write/);
+ assert.equal((source.match(/actions: write/g)||[]).length,1);
+ assert.match(block('resume-publication'),/outputs\.resume == 'true'/);
+ assert.match(block('resume-publication'),/stages\.mjs resume/);
+ assert.doesNotMatch(block('resume-publication'),/COPILOT_GITHUB_TOKEN|planet-c-build|planet-c-review/);
+});

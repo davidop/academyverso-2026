@@ -1,4 +1,6 @@
 import { sourceBodySha256, deploymentReplayKey } from './replay.mjs';
+import { createHash } from 'node:crypto';
+import { validateWorldSpec } from '../../web/worlds/spec.mjs';
 
 const MARKER = '<!-- academyverso-factory-replay-receipt:v1 -->';
 const MAX_RECEIPT_BYTES = 60_000;
@@ -96,6 +98,26 @@ export async function loadReplayPublicationReceipt(api, replay, specSha256, expe
       line(expectedComment, 'factory-spec-sha256') !== specSha256) throw Error('Replay receipt payload is invalid');
   return { replay, originalBodySha256: payload.originalBodySha256, expectedBody, expectedBodySha256: payload.expectedBodySha256,
     expectedComment, specSha256 };
+}
+
+// A prepared receipt is written only after the candidate has passed all gates.
+ // Resume the exact trusted payload without invoking models again.
+export async function recoverReplayPublicationReceipt(api,replay,expectedBot){
+ const found=await findReceipt(api,replay.sourceIssue,expectedBot,replay.idempotencyKey);
+ if(!found.comment)return null;
+ const specSha256=found.parsed.payload.specSha256;
+ const plan=await loadReplayPublicationReceipt(api,replay,specSha256,expectedBot);
+ if(!plan)throw Error('Replay receipt disappeared during recovery');
+ const encoded=line(plan.expectedComment,'factory-spec-base64');
+ if(!encoded||!/^[A-Za-z0-9_-]+$/.test(encoded))throw Error('Prepared receipt has no exact candidate');
+ const bytes=Buffer.from(encoded,'base64url');
+ if(bytes.toString('base64url')!==encoded||createHash('sha256').update(bytes).digest('hex')!==specSha256||
+    line(plan.expectedComment,'factory-issue')!==String(replay.sourceIssue)||
+    line(plan.expectedComment,'factory-replay-source-body-sha256')!==replay.sourceBodySha256)throw Error('Prepared receipt candidate or source mismatch');
+ // Schema validation is deterministic; the trusted receipt binds the previous exact-hash approval.
+ const validated=validateWorldSpec(JSON.parse(bytes.toString('utf8')));
+ if(!validated)throw Error('Prepared receipt candidate is invalid');
+ return {plan,state:found.parsed.state};
 }
 
 export async function publishReplayWithReceipt(api, plan, expectedBot) {

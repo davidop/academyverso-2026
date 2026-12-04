@@ -5,6 +5,7 @@ import {parseIssue,parseTriagedIssue,TRIAGE_MARKER,hasTriageMarker} from '../../
 import {parseRawProposalBody} from './prepare.mjs';
 import {parseReplayIssueNumber,validateReplayTarget,canMarkReplayHeld,STAGE_LABELS,sourceBodySha256,sourceSnapshotComment,authorizeDeploymentReplay,deploymentReplayKey} from './replay.mjs';
 import {publishReplayWithReceipt,loadReplayPublicationReceipt} from './publication-receipt.mjs';
+import {dispatchDeploymentReplays,selectedDeploymentReplay,productionEventForId} from './deployment-dispatch.mjs';
 export const STAGES=STAGE_LABELS;
 const next={
  'planet:admission':['planet:design','planet:held','planet:rejected'],
@@ -102,47 +103,6 @@ async function listComments(api,number){
  throw Error('Issue comment history exceeds bounded replay lookup');
 }
 function labelNames(item){return Array.isArray(item?.labels)?item.labels.map(x=>typeof x==='string'?x:x.name).filter(Boolean):[];}
-function referencedIssueNumbers(text){return [...new Set([...(text||'').matchAll(/(?:^|[^\w])#([1-9]\d*)(?:\b|$)/g)].map(m=>Number(m[1])))];}
-export async function resolveDeploymentReplay(api,deploymentEvent,repo,trustedTriageBot){
- const deployment=deploymentEvent?.deployment,status=deploymentEvent?.deployment_status;
- if(!deployment||!Number.isSafeInteger(deployment.id)||typeof deployment.sha!=='string'||!status||status.state!=='success'||deployment.environment!=='github-pages'||status.environment!=='github-pages')throw Error('Replay requires a successful production deployment event');
- const currentDeployment=await api('GET',`/deployments/${deployment.id}`);
- if(currentDeployment.sha!==deployment.sha||currentDeployment.environment!=='github-pages')throw Error('Deployment revision changed');
- const statuses=await api('GET',`/deployments/${deployment.id}/statuses?per_page=1`);
- if(!Array.isArray(statuses)||statuses[0]?.state!=='success'||statuses[0]?.environment!=='github-pages')throw Error('Deployment is not currently successful');
- const query=encodeURIComponent(`repo:${repo} is:merged type:pr label:agent-proposed`);
- const search=await api('GET',`/search/issues?q=${query}&per_page=100&page=1`);
- if(!Array.isArray(search.items)||search.total_count>1000)throw Error('Merged feature PR search is incomplete');
- const ancestors=[];
- for(const item of search.items){
-  const n=Number(item.number);
-  if(!Number.isSafeInteger(n)||n<1)continue;
-  const pr=await api('GET',`/pulls/${n}`);
-  if(!pr.merged_at||pr.state!=='closed'||!pr.merge_commit_sha)continue;
-  const compare=await api('GET',`/compare/${pr.merge_commit_sha}...${deployment.sha}`);
-  if(['ahead','identical'].includes(compare?.status))ancestors.push({pr,compare});
- }
- if(ancestors.length!==1)throw Error('Deployment must have exactly one merged feature PR ancestor');
- const {pr,compare}=ancestors[0];
- const featureNumbers=referencedIssueNumbers(pr.body);
- const featureIssues=[];
- for(const number of featureNumbers){
-  const issue=await api('GET',`/issues/${number}`,null,true);
-  if(issue&&labelNames(issue).includes('feature-request'))featureIssues.push(issue);
- }
- if(featureIssues.length!==1)throw Error('Merged feature PR must link exactly one feature request');
- const featureIssue=featureIssues[0],sourceMatch=featureIssue.body?.match(/^Originating planet request:\s*#([1-9]\d*)\s*$/im);
- if(!sourceMatch)throw Error('Feature request source issue is malformed');
- const sourceIssue=await api('GET',`/issues/${Number(sourceMatch[1])}`);
- const sourceComments=await listComments(api,sourceIssue.number);
- return authorizeDeploymentReplay({
-  deployment:{id:deployment.id,state:status.state,sha:deployment.sha},
-  pr:{number:pr.number,merged:!!pr.merged_at,mergeCommitSha:pr.merge_commit_sha,body:pr.body,labels:labelNames(pr)},
-  compare,featureIssue:{number:featureIssue.number,state:featureIssue.state,body:featureIssue.body,labels:labelNames(featureIssue)},
-  sourceIssue:{number:sourceIssue.number,state:sourceIssue.state,body:sourceIssue.body,labels:labelNames(sourceIssue)},
-  sourceComments:sourceComments.map(comment=>({user:comment.user?.login,body:comment.body})),trustedTriageBot
- });
-}
 export async function verifyLiveDeploymentReplay(api,replay){
  const deployment=await api('GET',`/deployments/${replay.deploymentId}`);
  const statuses=await api('GET',`/deployments/${replay.deploymentId}/statuses?per_page=1`);
@@ -151,15 +111,17 @@ export async function verifyLiveDeploymentReplay(api,replay){
  if(deployment.sha!==replay.deploymentSha||deployment.environment!=='github-pages'||statuses?.[0]?.environment!=='github-pages'||statuses?.[0]?.state!=='success'||!pr.merged_at||pr.merge_commit_sha?.toLowerCase()!==replay.mergeSha||!['ahead','identical'].includes(compare?.status))throw Error('Feature deployment is no longer verified at the authorized revision');
  return true;
 }
-export async function admitDeploymentReplay(api,deploymentEvent,repo,trustedTriageBot,snapshotPath='planet-input/replay/authorization.json'){
- const replay=await resolveDeploymentReplay(api,deploymentEvent,repo,trustedTriageBot);
- if(replay.action==='already-published')return {admitted:false,replay};
- const issue=await api('GET',`/issues/${replay.sourceIssue}`);
- if(issue.state!=='open'||sourceBodySha256(issue.body)!==replay.sourceBodySha256)throw Error('Originating planet issue changed before deployment replay admission');
+export async function admitDeploymentReplay(api,deploymentEvent,repo,trustedTriageBot,snapshotPath='planet-input/replay/authorization.json',selection){
+ const item=await selectedDeploymentReplay(api,deploymentEvent,selection,trustedTriageBot);
+ const {replay,kind,issue}=item;
+ if(kind==='already-published')return {admitted:false,replay};
+ if(kind==='resume')return {admitted:false,resume:true,replay};
+ const fresh=await api('GET','/issues/'+replay.sourceIssue);
+ if(fresh.state!=='open'||sourceBodySha256(fresh.body)!==replay.sourceBodySha256||labelNames(fresh).filter(l=>STAGES.includes(l)).join(',')!=='planet:held')throw Error('Originating planet issue changed before deployment replay admission');
  mkdirSync(dirname(snapshotPath),{recursive:true});
- writeFileSync(snapshotPath,JSON.stringify({version:1,deployment:{id:deploymentEvent.deployment.id,sha:deploymentEvent.deployment.sha},source_issue_number:issue.number,replay,issue},null,2)+'\n');
- await applyLabel(api,`/issues/${issue.number}`,labelNames(issue),'planet:admission',{allowDeploymentReplay:true});
- return {admitted:true,replay,issue};
+ writeFileSync(snapshotPath,JSON.stringify({version:1,deployment:{id:deploymentEvent.deployment.id,sha:deploymentEvent.deployment.sha},source_issue_number:issue.number,replay,issue:fresh},null,2)+'\n');
+ await applyLabel(api,'/issues/'+issue.number,labelNames(fresh),'planet:admission',{allowDeploymentReplay:true});
+ return {admitted:true,replay,issue:fresh};
 }
 export async function admitReplayIssue(issue,api,snapshotPath='planet-input/replay/issue.json'){
  validateReplayTarget(issue);
@@ -173,14 +135,36 @@ if(process.argv[1]&&import.meta.url===new URL('file://'+process.argv[1]).href){
  const [command,target]=process.argv.slice(2);
  const eventName=process.env.GITHUB_EVENT_NAME;
  const replayNumber=eventName==='workflow_dispatch'&&process.env.REPLAY_ISSUE_NUMBER?parseReplayIssueNumber(process.env.REPLAY_ISSUE_NUMBER):null;
- const deploymentReplayRun=eventName==='deployment_status';
+ const deploymentReplayRun=eventName==='workflow_dispatch'&&process.env.DEPLOYMENT_REPLAY_MODE==='true';
+ const selection=()=>({sourceIssue:parseReplayIssueNumber(process.env.DEPLOYMENT_SOURCE_ISSUE_NUMBER),featureIssue:parseReplayIssueNumber(process.env.DEPLOYMENT_FEATURE_ISSUE_NUMBER),pullRequest:parseReplayIssueNumber(process.env.DEPLOYMENT_FEATURE_PR_NUMBER)});
+ const deploymentId=()=>parseReplayIssueNumber(process.env.DEPLOYMENT_ID);
  const authorizationPath='planet-input/replay/authorization.json';
  const proposalPath=['handoff/proposal/proposal.json','planet-input/proposal/proposal.json'].find(existsSync);
  const handoffProposal=proposalPath?JSON.parse(readFileSync(proposalPath,'utf8')):null;
  const authorization=deploymentReplayRun&&existsSync(authorizationPath)?JSON.parse(readFileSync(authorizationPath,'utf8')):null;
  const deploymentReplay=authorization?.replay||handoffProposal?.deployment_replay||null;
  const sourceNo=deploymentReplay?.sourceIssue||(deploymentReplayRun&&process.env.REPLAY_SOURCE_ISSUE_NUMBER?parseReplayIssueNumber(process.env.REPLAY_SOURCE_ISSUE_NUMBER):null);
- if(eventName!=='issues'&&!replayNumber&&!deploymentReplayRun){console.log('Preview only; no GitHub label or publication write');}
+ if(command==='dispatch-deployment'){
+  if(eventName!=='deployment_status'||process.env.GITHUB_REF!=='refs/heads/main')throw Error('Only default-branch production deployment events may dispatch replay');
+  const api=apiFactory(process.env.GH_TOKEN,process.env.GITHUB_REPOSITORY,1);
+  const result=await dispatchDeploymentReplays(api,JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH,'utf8')),process.env.GITHUB_REPOSITORY,process.env.EXPECTED_BOT);
+  console.log(JSON.stringify(result));
+ }
+ else if(command==='resume'){
+  if(!deploymentReplayRun||process.env.GITHUB_REF!=='refs/heads/main'||process.env.APP_BOT!==process.env.EXPECTED_BOT||!process.env.APP_BOT?.endsWith('[bot]'))throw Error('Invalid resume publication context');
+  const chosen=selection();
+  const readApi=apiFactory(process.env.READ_GH_TOKEN,process.env.GITHUB_REPOSITORY,chosen.sourceIssue);
+  const item=await selectedDeploymentReplay(readApi,await productionEventForId(readApi,deploymentId()),chosen,process.env.EXPECTED_BOT);
+  if(item.kind==='already-published'){console.log('Publication already complete');}
+  else{
+   if(item.kind!=='resume')throw Error('No trusted prepared receipt to resume');
+   await verifyLiveDeploymentReplay(readApi,item.replay);
+   const api=apiFactory(process.env.GH_TOKEN,process.env.GITHUB_REPOSITORY,chosen.sourceIssue);
+   await publishReplayWithReceipt(api,item.plan,process.env.EXPECTED_BOT);
+   console.log('Prepared publication resumed without new inference');
+  }
+ }
+ else if(eventName!=='issues'&&!replayNumber&&!deploymentReplayRun){console.log('Preview only; no GitHub label or publication write');}
  else{
   const event=eventName==='issues'?JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH,'utf8')):null;
   if(eventName==='issues'&&(event.action!=='labeled'||event.label?.name!=='planet:capability-approved'||!process.env.EXPECTED_BOT||event.sender?.login!==process.env.EXPECTED_BOT||event.issue?.pull_request))throw Error('Not a trusted capability-approved issue event');
@@ -194,8 +178,9 @@ if(process.argv[1]&&import.meta.url===new URL('file://'+process.argv[1]).href){
    console.log('Trusted source-body snapshot recorded: '+digest);
   }
   else if(deploymentReplayRun&&command==='stage'&&target==='planet:admission'){
-   const result=await admitDeploymentReplay(api,JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH,'utf8')),process.env.GITHUB_REPOSITORY,process.env.EXPECTED_BOT);
-   const output=`replay_admitted=${result.admitted?'true':'false'}\nsource_issue_number=${result.replay.sourceIssue}\n`;
+   if(process.env.GITHUB_REF!=='refs/heads/main')throw Error('Replay requires default branch');
+   const result=await admitDeploymentReplay(api,await productionEventForId(api,deploymentId()),process.env.GITHUB_REPOSITORY,process.env.EXPECTED_BOT,authorizationPath,selection());
+   const output=`replay_admitted=${result.admitted?'true':'false'}\nsource_issue_number=${result.replay.sourceIssue}\nresume=${result.resume?'true':'false'}\n`;
    if(process.env.GITHUB_OUTPUT)appendFileSync(process.env.GITHUB_OUTPUT,output);
    console.log(result.admitted?'Deployment replay admitted for exact source issue':'Duplicate deployment replay already published; no action');
   }

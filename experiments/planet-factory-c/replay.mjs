@@ -37,7 +37,7 @@ function sourceCommentMatches(comments,user,featureIssue,digest){
 }
 function snapshotMatches(comments,trustedTriageBot,issue,digest){
 return Array.isArray(comments)&&comments.some(comment=>(comment?.user==='github-actions[bot]'||comment?.user===trustedTriageBot)&&typeof comment.body==='string'&&
-  comment.body.includes('<!-- academyverso-planet-source-snapshot:v1 -->')&&
+  (comment.body.includes('<!-- academyverso-planet-source-snapshot:v1 -->')||/^\[academyverso-planet-source-snapshot:v1\]$/m.test(comment.body))&&
   hasLine(comment.body,'source-issue',String(issue))&&hasLine(comment.body,'source-body-sha256',digest));
 }
 function completedReplay(comments,user,key,body){
@@ -50,27 +50,46 @@ function completedReplay(comments,user,key,body){
  return publication&&receipt;
 }
 
-export function authorizeDeploymentReplay({deployment,pr,compare,featureIssue,sourceIssue,sourceComments,trustedTriageBot}){
+export function replayAuthorization({deployment,pr,compare,featureIssue,sourceIssue,sourceComments,trustedTriageBot}){
  if(!deployment||deployment.state!=='success'||!isValidIssueNumber(deployment.id)||!SHA.test(deployment.sha||''))throw Error('Replay requires a successful deployment with an exact revision');
  if(!pr||!isValidIssueNumber(pr.number)||pr.merged!==true||!SHA.test(pr.mergeCommitSha||'')||!Array.isArray(pr.labels)||!pr.labels.includes('agent-proposed'))throw Error('Replay requires a merged feature PR');
  if(!['ahead','identical'].includes(compare?.status))throw Error('Feature merge commit is not an ancestor of the deployed revision');
  if(!featureIssue||!isValidIssueNumber(featureIssue.number)||!['open','closed'].includes(featureIssue.state)||!names(featureIssue).includes('feature-request')||!new RegExp(`(?:^|[^\\w])#${featureIssue.number}(?:\\b|$)`).test(pr.body||''))throw Error('Merged PR does not link one valid feature request');
  if(typeof trustedTriageBot!=='string'||!trustedTriageBot)throw Error('Trusted feature-request author is unavailable');
- const {sourceIssue:sourceIssueNumber,sourceBodySha256:digest}=parseFeatureSource(featureIssue);
- const replayKey=deploymentReplayKey({featureIssue:featureIssue.number,mergeSha:pr.mergeCommitSha,deploymentSha:deployment.sha,sourceIssue:sourceIssueNumber,sourceBodySha256:digest});
+ const origin=parseFeatureSource(featureIssue);
+ const sourceIssueNumber=sourceIssue?.number;
  const sourceLabels=names(sourceIssue);
- if(sourceIssue?.number!==sourceIssueNumber||sourceIssue.state!=='open'||!sourceLabels.includes('cosmic-object'))throw Error('Originating planet issue is not open or does not match');
+ if(!isValidIssueNumber(sourceIssueNumber)||sourceIssue.state!=='open'||sourceIssue.pull_request||!sourceLabels.includes('cosmic-object'))throw Error('Originating planet issue is not open or does not match');
+ // The first origin is recorded on the feature issue; each deduplicated origin
+ // is independently bound by a trusted App-authored source comment.
+ let digest=origin.sourceBodySha256;
+ if(origin.sourceIssue!==sourceIssueNumber){
+  const digests=[...new Set((sourceComments||[]).filter(comment=>comment?.user===trustedTriageBot&&
+   typeof comment.body==='string'&&/^\[planet-feature-source:v1\]$/m.test(comment.body)&&
+   hasLine(comment.body,'feature-request','#'+featureIssue.number)&&hasLine(comment.body,'source-issue',String(sourceIssueNumber)))
+   .flatMap(comment=>[...comment.body.matchAll(/^source-body-sha256: ([0-9a-f]{64})$/gm)].map(m=>m[1])))];
+  if(digests.length!==1)throw Error('Trusted deduplicated source link missing or ambiguous');
+  digest=digests[0];
+ }
+ if(!snapshotMatches(sourceComments,trustedTriageBot,sourceIssueNumber,digest))throw Error('Trusted exact source snapshot is missing');
+ if(!sourceCommentMatches(sourceComments,trustedTriageBot,featureIssue.number,digest))throw Error('Trusted source-to-feature link is missing or mismatched');
+ const replayKey=deploymentReplayKey({featureIssue:featureIssue.number,mergeSha:pr.mergeCommitSha,deploymentSha:deployment.sha,sourceIssue:sourceIssueNumber,sourceBodySha256:digest});
+ return {action:'replay',pullRequest:pr.number,featureIssue:featureIssue.number,sourceIssue:sourceIssueNumber,mergeSha:pr.mergeCommitSha.toLowerCase(),deploymentId:deployment.id,deploymentSha:deployment.sha.toLowerCase(),sourceBodySha256:digest,idempotencyKey:replayKey};
+}
+export function authorizeDeploymentReplay(input){
+ const replay=replayAuthorization(input);
+ const {sourceIssue,sourceComments,trustedTriageBot}=input;
+ const sourceLabels=names(sourceIssue);
  if(sourceLabels.includes('planet:ready')||sourceLabels.includes('planet:rejected')){
-  if(sourceLabels.includes('planet:ready')&&completedReplay(sourceComments,trustedTriageBot,replayKey,sourceIssue.body))return {action:'already-published',idempotencyKey:replayKey};
+  if(sourceLabels.includes('planet:ready')&&completedReplay(sourceComments,trustedTriageBot,replay.idempotencyKey,sourceIssue.body))return {...replay,action:'already-published'};
   throw Error('Originating planet issue is terminal without the exact published replay receipt');
  }
  const stages=sourceLabels.filter(label=>STAGE_LABELS.includes(label));
  if(stages.length!==1||stages[0]!=='planet:held')throw Error('Originating planet issue must be exactly held');
- if(sourceBodySha256(sourceIssue.body)!==digest)throw Error('Originating planet issue body changed since the feature request');
- if(!snapshotMatches(sourceComments,trustedTriageBot,sourceIssueNumber,digest))throw Error('Trusted exact source snapshot is missing');
- if(!sourceCommentMatches(sourceComments,trustedTriageBot,featureIssue.number,digest))throw Error('Trusted source-to-feature link is missing or mismatched');
- return {action:'replay',pullRequest:pr.number,featureIssue:featureIssue.number,sourceIssue:sourceIssueNumber,mergeSha:pr.mergeCommitSha.toLowerCase(),deploymentId:deployment.id,deploymentSha:deployment.sha.toLowerCase(),sourceBodySha256:digest,idempotencyKey:replayKey};
+ if(sourceBodySha256(sourceIssue.body)!==replay.sourceBodySha256)throw Error('Originating planet issue body changed since the feature request');
+ return replay;
 }
+
 export function validateDeploymentReplayTarget(issue,replay){
  const labels=names(issue),stages=labels.filter(name=>STAGE_LABELS.includes(name));
  if(!issue||issue.pull_request||issue.state!=='open'||!isValidIssueNumber(issue.number)||!labels.includes('cosmic-object')||stages.length!==1||stages[0]!=='planet:held')throw Error('Invalid deployment replay target');

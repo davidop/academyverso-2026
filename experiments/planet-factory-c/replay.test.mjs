@@ -82,7 +82,7 @@ test('authorized deployment replay snapshots only the exact held source and rout
     if (method === 'GET' && path === '/deployments/501') return { sha: deploymentSha, environment: 'github-pages' };
     if (method === 'GET' && path === '/deployments/501/statuses?per_page=1') return [{ state: 'success', environment: 'github-pages' }];
     if (method === 'GET' && path.startsWith('/search/issues?')) return { total_count: 1, items: [{ number: 7 }] };
-    if (method === 'GET' && path === '/pulls/7') return { number: 7, merged_at: '2026-12-01T10:00:00Z', state: 'closed', merge_commit_sha: mergeSha, body: 'Implements feature request #44', labels: [{ name: 'agent-proposed' }] };
+    if (method === 'GET' && path === '/pulls/7') return { number: 7, merged_at: '2026-12-01T10:00:00Z', state: 'closed', base:{ref:'main'}, merge_commit_sha: mergeSha, body: 'Implements feature request #44', labels: [{ name: 'agent-proposed' }] };
     if (method === 'GET' && path === `/compare/${mergeSha}...${deploymentSha}`) return { status: 'ahead' };
     if (method === 'GET' && path === '/issues/44') return featureIssueSnapshot;
     if (method === 'GET' && path === '/issues/18') return sourceIssueSnapshot;
@@ -94,7 +94,7 @@ test('authorized deployment replay snapshots only the exact held source and rout
     throw new Error(`Unexpected request ${method} ${path}`);
   };
   const authPath = join(root, 'authorization.json');
-  const result = await admitDeploymentReplay(api, deploymentEvent, 'davidop/academyverso-2026', 'triage-bot[bot]', authPath);
+  const result = await admitDeploymentReplay(api, deploymentEvent, 'davidop/academyverso-2026', 'triage-bot[bot]', authPath,{sourceIssue:18,featureIssue:44,pullRequest:7});
   assert.equal(result.admitted, true);
   assert.equal(result.replay.sourceBodySha256, bodySha);
   assert.equal(JSON.parse(readFileSync(authPath, 'utf8')).replay.idempotencyKey, result.replay.idempotencyKey);
@@ -161,6 +161,16 @@ test('closed implemented feature remains a valid deployment replay source', () =
 
 test('staging deployment cannot start replay or mutate an issue', async()=>{
  const calls=[];
- await assert.rejects(admitDeploymentReplay(async(...args)=>{calls.push(args);}, {deployment:{id:501,sha:deploymentSha,environment:'staging'},deployment_status:{state:'success',environment:'staging'}}, 'davidop/academyverso-2026','triage-bot[bot]'), /production deployment/);
+ await assert.rejects(admitDeploymentReplay(async(...args)=>{calls.push(args);}, {deployment:{id:501,sha:deploymentSha,environment:'staging'},deployment_status:{state:'success',environment:'staging'}}, 'davidop/academyverso-2026','triage-bot[bot]',undefined,{sourceIssue:18,featureIssue:44,pullRequest:7}), /production deployment/);
  assert.equal(calls.length,0);
+});
+
+test('deduplicated requester is independently authenticated by trusted source link and snapshot',()=>{
+ const nextBody=body+'\nSecond source',nextHash=sourceBodySha256(nextBody);
+ const next={...sourceIssue,number:19,body:nextBody};
+ const comment={user:'triage-bot[bot]',body:'[planet-feature-source:v1]\nfeature-request: #44\nsource-body-sha256: '+nextHash+'\n'+sourceSnapshotComment(19,nextHash)};
+ const v=authorizeDeploymentReplay({...input(),sourceIssue:next,sourceComments:[comment]});
+ assert.equal(v.sourceIssue,19);
+ assert.equal(v.sourceBodySha256,nextHash);
+ assert.throws(()=>authorizeDeploymentReplay({...input(),sourceIssue:next,sourceComments:[{...comment,user:'unknown'}]}),/source link/);
 });

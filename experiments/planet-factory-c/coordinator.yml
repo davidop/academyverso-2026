@@ -5,7 +5,7 @@ on:
       mode:
         description: Run a synthetic fixture or replay one existing open cosmic-object issue
         type: choice
-        options: [fixture, replay]
+        options: [fixture, replay, deployment-replay]
         default: fixture
       fixture:
         description: Synthetic proposal
@@ -14,6 +14,18 @@ on:
         default: valid
       issue_number:
         description: Existing open cosmic-object issue number (required for replay mode)
+        type: string
+        required: false
+      deployment_id:
+        description: Exact production deployment ID (internal replay)
+        type: string
+        required: false
+      feature_issue_number:
+        description: Linked feature issue (internal replay)
+        type: string
+        required: false
+      feature_pr_number:
+        description: Merged feature PR (internal replay)
         type: string
         required: false
   issues:
@@ -33,14 +45,37 @@ concurrency:
 env:
   REPLAY_ISSUE_NUMBER: ${{ inputs.mode == 'replay' && inputs.issue_number || '' }}
   EXPECTED_BOT: ${{ vars.ACADEMYVERSO_TRIAGE_BOT }}
+  DEPLOYMENT_REPLAY_MODE: ${{ inputs.mode == 'deployment-replay' && 'true' || 'false' }}
+  DEPLOYMENT_SOURCE_ISSUE_NUMBER: ${{ inputs.mode == 'deployment-replay' && inputs.issue_number || '' }}
+  DEPLOYMENT_ID: ${{ inputs.deployment_id || '' }}
+  DEPLOYMENT_FEATURE_ISSUE_NUMBER: ${{ inputs.feature_issue_number || '' }}
+  DEPLOYMENT_FEATURE_PR_NUMBER: ${{ inputs.feature_pr_number || '' }}
 jobs:
+  dispatch-deployment:
+    if: github.event_name == 'deployment_status' && github.ref == 'refs/heads/main' && vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true' && github.event.deployment_status.state == 'success' && github.event.deployment.environment == 'github-pages'
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+      deployments: read
+      actions: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Discover and dispatch each trusted outstanding source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node experiments/planet-factory-c/stages.mjs dispatch-deployment
   prepare:
     outputs:
       admission: ${{ steps.proposal.outputs.admission }}
       hold_reason: ${{ steps.proposal.outputs.hold_reason }}
       replay_admitted: ${{ steps.stage_admission.outputs.replay_admitted }}
+      resume: ${{ steps.stage_admission.outputs.resume }}
       source_issue_number: ${{ steps.stage_admission.outputs.source_issue_number }}
-    if: (github.event_name == 'workflow_dispatch' && (inputs.mode == 'fixture' || (inputs.mode == 'replay' && github.ref == 'refs/heads/main' && vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true' && inputs.issue_number != ''))) || (github.event_name == 'deployment_status' && github.ref == 'refs/heads/main' && vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true' && github.event.deployment_status.state == 'success' && github.event.deployment.sha != '') || (github.event_name == 'issues' && github.event.action == 'labeled' && github.event.label.name == 'planet:capability-approved' && github.event.sender.login == vars.ACADEMYVERSO_TRIAGE_BOT && vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true' && !github.event.issue.pull_request && contains(github.event.issue.labels.*.name, 'cosmic-object') && contains(github.event.issue.body, '### Tipo de objeto') && contains(github.event.issue.body, '### Alias del explorador') && contains(github.event.issue.body, '### Nombre del objeto') && contains(github.event.issue.body, '### Descripción creativa'))
+    if: (github.event_name == 'workflow_dispatch' && (inputs.mode == 'fixture' || (inputs.mode == 'replay' && github.ref == 'refs/heads/main' && vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true' && inputs.issue_number != ''))) || (github.event_name == 'workflow_dispatch' && inputs.mode == 'deployment-replay' && github.ref == 'refs/heads/main' && vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true' && inputs.issue_number != '' && inputs.deployment_id != '' && inputs.feature_issue_number != '' && inputs.feature_pr_number != '') || (github.event_name == 'issues' && github.event.action == 'labeled' && github.event.label.name == 'planet:capability-approved' && github.event.sender.login == vars.ACADEMYVERSO_TRIAGE_BOT && vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true' && !github.event.issue.pull_request && contains(github.event.issue.labels.*.name, 'cosmic-object') && contains(github.event.issue.body, '### Tipo de objeto') && contains(github.event.issue.body, '### Alias del explorador') && contains(github.event.issue.body, '### Nombre del objeto') && contains(github.event.issue.body, '### Descripción creativa'))
     permissions:
       contents: read
       issues: write
@@ -60,7 +95,7 @@ jobs:
         run: node experiments/planet-factory-c/stages.mjs stage planet:admission
       - name: Prepare bounded proposal
         id: proposal
-        if: github.event_name != 'deployment_status' || steps.stage_admission.outputs.replay_admitted == 'true'
+        if: inputs.mode != 'deployment-replay' || steps.stage_admission.outputs.replay_admitted == 'true'
         env:
           FIXTURE: ${{ inputs.fixture || 'valid' }}
           EXPECTED_BOT: ${{ vars.ACADEMYVERSO_TRIAGE_BOT }}
@@ -196,7 +231,7 @@ jobs:
       - run: echo "Candidate validated; live publication requires separate App job" >> "$GITHUB_STEP_SUMMARY"
   publish:
     needs: [gate-review, prepare]
-    if: (github.event_name == 'issues' && vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true') || (github.event_name == 'workflow_dispatch' && inputs.mode == 'replay' && github.ref == 'refs/heads/main' && vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true' && inputs.issue_number != '') || (github.event_name == 'deployment_status' && github.ref == 'refs/heads/main' && vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true' && needs.prepare.outputs.replay_admitted == 'true')
+    if: (github.event_name == 'issues' && vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true') || (github.event_name == 'workflow_dispatch' && inputs.mode == 'replay' && github.ref == 'refs/heads/main' && vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true' && inputs.issue_number != '') || (github.event_name == 'workflow_dispatch' && inputs.mode == 'deployment-replay' && github.ref == 'refs/heads/main' && vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true' && needs.prepare.outputs.replay_admitted == 'true')
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -241,9 +276,35 @@ jobs:
           APP_BOT: ${{ steps.app.outputs.app-slug }}[bot]
           EXPECTED_BOT: ${{ vars.ACADEMYVERSO_TRIAGE_BOT }}
         run: node experiments/planet-factory-c/stages.mjs publish
+  resume-publication:
+    needs: prepare
+    if: inputs.mode == 'deployment-replay' && github.ref == 'refs/heads/main' && vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true' && needs.prepare.outputs.resume == 'true'
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+      deployments: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Mint existing publication App token
+        id: app
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.ACADEMYVERSO_TRIAGE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.ACADEMYVERSO_TRIAGE_APP_PRIVATE_KEY }}
+          permission-issues: write
+      - name: Resume exact previously gated publication without inference
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          READ_GH_TOKEN: ${{ github.token }}
+          APP_BOT: ${{ steps.app.outputs.app-slug }}[bot]
+        run: node experiments/planet-factory-c/stages.mjs resume
   terminal:
     needs: [prepare, design, gate-brief, construct, gate-spec, review, gate-review, publish]
-    if: always() && ((github.event_name == 'issues' && vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true') || (github.event_name == 'workflow_dispatch' && inputs.mode == 'replay' && github.ref == 'refs/heads/main' && vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true' && inputs.issue_number != '' && needs.prepare.outputs.replay_admitted == 'true') || (github.event_name == 'deployment_status' && github.ref == 'refs/heads/main' && vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true' && needs.prepare.outputs.replay_admitted == 'true')) && needs.prepare.result != 'skipped' && needs.publish.result != 'success'
+    if: always() && ((github.event_name == 'issues' && vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true') || (github.event_name == 'workflow_dispatch' && inputs.mode == 'replay' && github.ref == 'refs/heads/main' && vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true' && inputs.issue_number != '' && needs.prepare.outputs.replay_admitted == 'true') || (github.event_name == 'workflow_dispatch' && inputs.mode == 'deployment-replay' && github.ref == 'refs/heads/main' && vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true' && needs.prepare.outputs.replay_admitted == 'true')) && needs.prepare.result != 'skipped' && needs.publish.result != 'success'
     permissions:
       contents: read
       issues: write
@@ -257,7 +318,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPLAY_SOURCE_ISSUE_NUMBER: ${{ needs.prepare.outputs.source_issue_number }}
-          DEPLOYMENT_REPLAY: ${{ github.event_name == 'deployment_status' && 'true' || 'false' }}
+          DEPLOYMENT_REPLAY: ${{ inputs.mode == 'deployment-replay' && 'true' || 'false' }}
           DECISION: ${{ needs.gate-brief.outputs.decision }}
           ADMISSION: ${{ needs.prepare.outputs.admission }}
           HOLD_REASON: ${{ needs.prepare.outputs.hold_reason }}

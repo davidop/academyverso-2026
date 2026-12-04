@@ -24,7 +24,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
-      - run: node --test experiments/planet-factory-c/contract.test.mjs experiments/planet-factory-c/replay.test.mjs experiments/planet-factory-c/publication-receipt.test.mjs experiments/planet-factory-c/triage-workflow.test.mjs worker/test/factory-ingest.test.mjs worker/test/triage-visibility.test.mjs
+      - run: node --test experiments/planet-factory-c/contract.test.mjs experiments/planet-factory-c/replay.test.mjs experiments/planet-factory-c/publication-receipt.test.mjs experiments/planet-factory-c/deployment-dispatch.test.mjs experiments/planet-factory-c/triage-workflow.test.mjs worker/test/factory-ingest.test.mjs worker/test/triage-visibility.test.mjs
       - run: python scripts/test_d1_migrations.py
       - name: Install legacy workflow compiler
         env:
