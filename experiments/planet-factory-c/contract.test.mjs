@@ -47,6 +47,7 @@ test('issue admission is driven only by the trusted capability-approval label',(
  assert.match(source,/^  issues:\r?\n    types: \[labeled\]/m);
  assert.match(source,/github\.event\.label\.name == 'planet:capability-approved'/);
  assert.match(source,/github\.event\.sender\.login == vars\.ACADEMYVERSO_TRIAGE_BOT/);
+ assert.match(source,/!contains\(github\.event\.issue\.labels\.\*\.name, 'planet:held'\)/);
  assert.doesNotMatch(source,/github\.event\.action == 'opened'/);
 });
 
@@ -77,6 +78,7 @@ test('normal admission requires the trusted capability preflight label event',()
  try{
   const event={action:'labeled',label:{name:'planet:capability-approved'},sender:{login:'triage-app[bot]'},issue:{number:63,state:'open',labels:[{name:'planet:capability-approved'}],body}};
   assert.equal(prepareProposal(event).issue_number,63);
+  assert.throws(()=>prepareProposal({...event,issue:{...event.issue,labels:[...event.issue.labels,{name:'planet:held'}]}}),/Invalid capability approval event/);
   assert.throws(()=>prepareProposal({...event,sender:{login:'attacker'}}),/Invalid capability approval event/);
   assert.throws(()=>prepareProposal({...event,label:{name:'planet:held'}}),/Invalid capability approval event/);
  }finally{if(previousBot===undefined)delete process.env.EXPECTED_BOT;else process.env.EXPECTED_BOT=previousBot;}

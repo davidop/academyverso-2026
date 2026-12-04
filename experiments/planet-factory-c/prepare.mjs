@@ -74,6 +74,7 @@ export function prepareProposal(event,kind='valid'){
   else if(event.action==='labeled'){
    if(event.label?.name!=='planet:capability-approved'||!process.env.EXPECTED_BOT||event.sender?.login!==process.env.EXPECTED_BOT)throw Error('Invalid capability approval event');
    if(!i||i.pull_request||i.state!=='open'||!Number.isSafeInteger(i.number)||i.number<1||typeof i.body!=='string')throw Error('Invalid issue event');
+   if(Array.isArray(i.labels)&&i.labels.some(label=>(typeof label==='string'?label:label?.name)==='planet:held'))throw Error('Invalid capability approval event');
   }
   else if(!['opened','reopened'].includes(event.action)||!i||i.pull_request||i.state!=='open'||!Number.isSafeInteger(i.number)||i.number<1||typeof i.body!=='string')throw Error('Invalid issue event');
   if(i.body.length>MAX_RAW_BODY)reject('Proposal too long');
