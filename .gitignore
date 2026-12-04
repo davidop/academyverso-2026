@@ -12,3 +12,4 @@ playwright-report/
 
 # APM — dependencias instaladas
 apm_modules/
+.atl/

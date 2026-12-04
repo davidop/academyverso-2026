@@ -4,6 +4,7 @@ import {evolutionComment,worldUrl,mutateWorld} from './worlds/evolution-ui.mjs';
 import {initialQuality,adaptiveQuality,pixelRatioFor} from './worlds/quality.mjs';
 import {resolvedWorldSpec} from './worlds/spec.mjs';
 import {buildWorld} from './worlds/builder.mjs';
+import {advanceWorldMotion} from './worlds/animation.mjs';
 import {birthProgress,birthScale,createBirthParticles} from './worlds/birth.mjs';
 import {disposeGroup} from './worlds/dispose.mjs';
 import {listPois,cameraPoseForPoi} from './worlds/poi.mjs';
@@ -82,7 +83,7 @@ function makeBody(obj,i){
  const {group,size,clickables:targets}=buildWorld(THREE,obj,spec,mission,quality);
  group.position.set(coords.x,coords.y,coords.z);
  for(const mesh of targets){mesh.userData={...mesh.userData,obj,group};clickables.push(mesh)}
- const entry={obj,group,size,targets,baseY:coords.y,phase:numberHash(String(obj.issue_number)+'-'+obj.name)%100/20};
+ const entry={obj,group,size,targets,animation:group.userData.animation,baseY:coords.y,phase:numberHash(String(obj.issue_number)+'-'+obj.name)%100/20};
  meshes.push(entry);scene.add(group);return entry;
 }
 function disposeWorld(m){disposeGroup(scene,m.group)}
@@ -473,8 +474,7 @@ function animate(){
     const now=performance.now();
     portalArt.forEach((gate,i)=>{gate.rotation.z+=i%2===0?.004:-.004;});
     meshes.forEach(m=>{
-      if(String(m.obj.issue_number)!==poiFocusWorldId)m.group.rotation.y+=.0025;
-      m.group.position.y=m.baseY+Math.sin(now/1100+m.phase)*.14;
+      advanceWorldMotion(m,now,String(m.obj.issue_number)===poiFocusWorldId);
       if(m.birthStartedAt!==undefined){
        const elapsed=now-m.birthStartedAt,t=birthProgress(elapsed);
        m.group.scale.setScalar(birthScale(elapsed));
@@ -494,7 +494,7 @@ function animate(){
 }
 if(webgl)animate();
 let renderedSignature=null;
-function refreshUI(){const signature=JSON.stringify(objects);if(signature===renderedSignature)return;renderedSignature=signature;paint(objects);$('count').textContent=objects.length;$('explorers').textContent=new Set(objects.map(o=>o.alias)).size;const totals=terraformCounts(API?objects:[]);for(const mission of TERRAFORMING_MISSIONS){$(mission.id+'-count').textContent=totals[mission.id];}const cards=$('cards');cards.replaceChildren();for(const x of objects.slice(-12).reverse()){const c=document.createElement('article');c.className='body-card';c.tabIndex=0;c.setAttribute('role','button');c.setAttribute('aria-label',`Ver ${x.name}`);const symbol=document.createElement('div');symbol.className='emoji';symbol.textContent=emoji[x.type]||'✨';const h=document.createElement('h3');h.textContent=safe(x.name);const a=document.createElement('div');a.className='alias';a.textContent=`Por ${safe(x.alias)}`;const p=document.createElement('p');p.textContent=safe(x.description);c.append(symbol,h,a,p);const mission=terraformMissionFor(x.description);if(mission){const badge=document.createElement('span');badge.className='mission-label';badge.textContent='🎮 GTA VII · '+mission.label;c.appendChild(badge);}c.addEventListener('click',()=>openDetails(x));c.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openDetails(x)}});cards.appendChild(c)}}
+function refreshUI(){const signature=JSON.stringify(objects);if(signature===renderedSignature)return;renderedSignature=signature;paint(objects);$('count').textContent=objects.length;$('explorers').textContent=new Set(objects.map(o=>o.alias)).size;const totals=terraformCounts(API?objects:[]);for(const mission of TERRAFORMING_MISSIONS){$(mission.id+'-count').textContent=totals[mission.id];}const cards=$('cards');cards.replaceChildren();const visibleObjects=[...objects].sort((a,b)=>Number(b.issue_number)-Number(a.issue_number)).slice(0,200);for(const x of visibleObjects){const c=document.createElement('article');c.className='body-card';if(x.issue_number)c.dataset.issueNumber=String(x.issue_number);c.tabIndex=0;c.setAttribute('role','button');c.setAttribute('aria-label',`Ver ${x.name}`);const symbol=document.createElement('div');symbol.className='emoji';symbol.textContent=emoji[x.type]||'✨';const h=document.createElement('h3');h.textContent=safe(x.name);const a=document.createElement('div');a.className='alias';a.textContent=`Por ${safe(x.alias)}`;const p=document.createElement('p');p.textContent=safe(x.description);c.append(symbol,h,a,p);const mission=terraformMissionFor(x.description);if(mission){const badge=document.createElement('span');badge.className='mission-label';badge.textContent='🎮 GTA VII · '+mission.label;c.appendChild(badge);}c.addEventListener('click',()=>openDetails(x));c.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openDetails(x)}});cards.appendChild(c)}}
 openDetails=(obj,poi=null)=>{selectedWorld=obj;const evolvePanel=$('world-evolve-panel');evolvePanel.hidden=!worldgenLive||!API||!obj.issue_number;if(!evolvePanel.hidden){$('world-edit-token').value=savedWorldToken(obj.issue_number);$('world-evolve-status').textContent='';$('world-history-list').replaceChildren();}const travelButton=$('travel-to-world');const mission=terraformMissionFor(obj.description);travelButton.hidden=!mission||!webgl;travelButton.onclick=mission&&webgl?()=>{$('detail-dialog').close();startTravel(obj)}:null;$('detail-type').textContent=poi?'📍 Punto de interés':`${emoji[obj.type]||'✨'} ${obj.type}`;$('detail-title').textContent=poi?safe(poi.title):safe(obj.name);$('detail-description').textContent=poi?safe(poi.description):safe(obj.description);$('detail-alias').textContent=`Descubierto por ${safe(obj.alias)}`;const a=$('detail-issue');a.href=obj.issue_url||`https://github.com/${REPO}/issues`;a.textContent=obj.issue_number?`Ver GitHub Issue #${obj.issue_number} ↗`:'Ver repositorio ↗';$('detail-dialog').showModal()};
 
 $('copy-evolve-command').addEventListener('click',async()=>{

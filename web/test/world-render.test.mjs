@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {buildWorld} from '../worlds/builder.mjs';
-import {fallbackWorldSpec} from '../worlds/spec.mjs';
+import {fallbackWorldSpec,resolvedWorldSpec} from '../worlds/spec.mjs';
+import {advanceWorldMotion} from '../worlds/animation.mjs';
 
 const cases=[
  ['planeta','Planeta océano con tres lunas, dos ciudades flotantes, volcanes y cúpulas'],
@@ -40,6 +41,13 @@ test('all six archetypes produce independent nonempty selectable Three.js scenes
  }
  assert.ok(new Set(snapshots.map(s=>s.meshes+'-'+Math.round(s.triangles))).size>=5);
 });
+test('a simple star without a declared ring does not render an extra torus',()=>{
+ const o=object('estrella','Una estrella circular',113),spec=fallbackWorldSpec(o);
+ assert.ok(!spec.features.some(f=>f.kind==='ring'));
+ const {group}=buildWorld(THREE,o,spec),rings=[];
+ group.traverse(x=>{if(x.isMesh&&x.geometry.type==='TorusGeometry')rings.push(x)});
+ assert.equal(rings.length,0);
+});
 test('description creates selectable cities, volcanoes and domes, not just recolored spheres',()=>{
  const o=object('planeta','Planeta con ciudades flotantes, volcanes, cúpulas y tres lunas',25);
  const {group,clickables}=buildWorld(THREE,o,fallbackWorldSpec(o));
@@ -53,4 +61,133 @@ test('low quality cuts triangle budget without hiding essential POIs',()=>{
  const high=buildWorld(THREE,o,spec,null,'high');
  assert.ok(stats(low.group).triangles<stats(high.group).triangles);
  assert.deepEqual(new Set(low.clickables.map(x=>x.userData.poi?.kind).filter(Boolean)),new Set(high.clickables.map(x=>x.userData.poi?.kind).filter(Boolean)));
+});
+
+test('persisted factory WorldSpec drives actual geometry instead of description heuristics',()=>{
+ const o=object('planeta','Un planeta tranquilo sin detalles',81);
+ const stored={...fallbackWorldSpec(o),features:[{kind:'floating_city',count:1},{kind:'moon',count:3}],palette:{primary:'#123456',secondary:'#FABC12',emissive:'#654321'}};
+ const persisted={...o,world_spec:JSON.stringify(stored),world_status:'ready',world_version:1};
+ const resolved=resolvedWorldSpec(persisted);assert.equal(resolved.source,'persisted');assert.deepEqual(resolved.spec,stored);
+ const actual=buildWorld(THREE,persisted,resolved.spec),legacy=buildWorld(THREE,o,fallbackWorldSpec(o));
+ assert.ok(actual.clickables.some(x=>x.userData.poi?.kind==='floating_city'));
+ assert.ok(!legacy.clickables.some(x=>x.userData.poi?.kind==='floating_city'));
+ assert.ok(stats(actual.group).meshes>stats(legacy.group).meshes);
+});
+
+test('a dawn ring glow is limited to the dawn phase and uses the shared secondary palette',()=>{
+ const o=object('planeta','Planeta oceánico con un anillo dorado que brilla al amanecer',130);
+ const spec=fallbackWorldSpec(o),ring=spec.features.find(f=>f.kind==='ring');
+ assert.equal(ring.glow,'dawn');
+ assert.equal(spec.palette.secondary,'#D4AF37');
+ const {group}=buildWorld(THREE,o,spec);
+ const rings=[];group.traverse(x=>{if(x.isMesh&&x.geometry.type==='TorusGeometry')rings.push(x)});
+ assert.equal(rings.length,2);
+ assert.ok(rings.some(x=>x.material.opacity>.5&&x.material.color.getHexString()===spec.palette.secondary.slice(1).toLowerCase()));
+ const [aura]=group.userData.dawnGlows;
+ assert.equal(aura.material.opacity,0);
+ const world={animation:'static',group};
+ advanceWorldMotion(world,6000);
+ assert.ok(aura.material.opacity>0);
+ advanceWorldMotion(world,30000);
+ assert.equal(aura.material.opacity,0);
+});
+
+test('black hole accretion rings use the shared secondary palette',()=>{
+ const o=object('agujero-negro','A black hole with three accretion rings',112);
+ const spec={...fallbackWorldSpec(o),palette:{primary:'#123456',secondary:'#FABC12',emissive:'#654321'}};
+ const {group}=buildWorld(THREE,o,spec);
+ const rings=[];group.traverse(x=>{if(x.isMesh&&x.geometry.type==='TorusGeometry')rings.push(x)});
+ assert.equal(rings.length,3);
+ assert.ok(rings.every(x=>x.material.color.getHexString()===spec.palette.secondary.slice(1).toLowerCase()));
+});
+
+test('issue 131 keeps its requested ocean, moon and ring while the declared animation reaches the renderer',()=>{
+ const o=object('planeta','Planeta oceánico con una luna plateada y un anillo dorado',131);
+ const spec=fallbackWorldSpec(o),features=new Set(spec.features.map(f=>f.kind));
+ assert.ok(features.has('ocean'));
+ assert.ok(features.has('moon'));
+ assert.ok(features.has('ring'));
+ assert.equal(spec.palette.secondary,'#D4AF37');
+ assert.equal(spec.features.find(f=>f.kind==='ring').finish,'gold');
+ assert.equal(spec.animation,'static');
+ const {group,clickables}=buildWorld(THREE,o,spec);
+ assert.equal(group.userData.animation,spec.animation);
+ const ring=[];group.traverse(x=>{if(x.isMesh&&x.geometry.type==='TorusGeometry')ring.push(x)});
+ assert.equal(ring.length,1);
+ assert.equal(ring[0].material.color.getHexString(),spec.palette.secondary.slice(1).toLowerCase());
+ assert.equal(clickables.length,2);
+ const seaPalette=new THREE.Color(spec.palette.primary),surfaceColors=[];
+ group.traverse(mesh=>{const colors=mesh.geometry?.getAttribute?.('color');if(colors)for(let i=0;i<colors.count;i++)surfaceColors.push([colors.getX(i),colors.getY(i),colors.getZ(i)])});
+ assert.ok(surfaceColors.some(([r,g,b])=>Math.abs(r-seaPalette.r)<1e-6&&Math.abs(g-seaPalette.g)<1e-6&&Math.abs(b-seaPalette.b)<1e-6));
+});
+
+test('ocean surfaces use the validated WorldSpec primary palette',()=>{
+ const o=object('planeta','A violet ocean world',150);
+ const spec={...fallbackWorldSpec(o),archetype:'ocean',features:[{kind:'ocean',count:1}],palette:{primary:'#7B5BC9',secondary:'#A1B2C3',emissive:'#D4E5F6'}};
+ const {group}=buildWorld(THREE,o,spec),violet=new THREE.Color(spec.palette.primary),surfaceColors=[];
+ group.traverse(mesh=>{
+  const colors=mesh.geometry?.getAttribute?.('color');
+  if(colors)for(let i=0;i<colors.count;i++)surfaceColors.push([colors.getX(i),colors.getY(i),colors.getZ(i)]);
+ });
+ assert.ok(surfaceColors.some(([r,g,b])=>Math.abs(r-violet.r)<1e-6&&Math.abs(g-violet.g)<1e-6&&Math.abs(b-violet.b)<1e-6));
+});
+
+test('slow-orbit animates and static WorldSpec remains still',()=>{
+ const spinning={group:{rotation:{y:0},position:{y:0}},animation:'slow-orbit',baseY:3,phase:0};
+ advanceWorldMotion(spinning,0);
+ assert.equal(spinning.group.rotation.y,.0025);
+ assert.equal(spinning.group.position.y,3);
+
+ const still={group:{rotation:{y:0},position:{y:3}},animation:'static',baseY:3,phase:0};
+ advanceWorldMotion(still,500);
+ assert.equal(still.group.rotation.y,0);
+ assert.equal(still.group.position.y,3);
+});
+
+test('issue 133 fallback and renderer preserve turquoise oceans, violet atmosphere and luminous crystals',()=>{
+ const o=object('planeta','Un planeta oceánico turquesa con ciudades flotantes, dos lunas plateadas y un anillo dorado que brilla al amanecer. Su atmósfera violeta contiene auroras y cristales luminosos.',133);
+ const spec=fallbackWorldSpec(o),features=new Map(spec.features.map(f=>[f.kind,f]));
+ assert.equal(spec.archetype,'ocean');
+ assert.ok(features.has('ocean'));
+ assert.equal(features.get('floating_city').count,2);
+ assert.equal(features.get('moon').count,2);
+ assert.deepEqual(features.get('ring'),{kind:'ring',count:1,finish:'gold',glow:'dawn'});
+ assert.ok(features.has('aurora'));
+ assert.equal(features.get('crystal').count,3);
+ assert.equal(spec.palette.primary,'#34BDB8');
+ assert.equal(spec.palette.secondary,'#D4AF37');
+ assert.equal(spec.atmosphere.color,'#8561D7');
+ const {group,clickables}=buildWorld(THREE,o,spec),crystals=[],moons=[],surfaceColors=[];
+ group.traverse(mesh=>{
+  if(mesh.isMesh&&mesh.geometry.type==='OctahedronGeometry')crystals.push(mesh);
+  if(mesh.isMesh&&mesh.geometry.type==='SphereGeometry'&&mesh.material.color?.getHexString()==='b8c8e2')moons.push(mesh);
+  const colors=mesh.geometry?.getAttribute?.('color');
+  if(colors)for(let i=0;i<colors.count;i++)surfaceColors.push([colors.getX(i),colors.getY(i),colors.getZ(i)]);
+ });
+ assert.equal(crystals.length,3);
+ assert.ok(crystals.every(mesh=>mesh.material.emissive.getHexString()==='b07cff'));
+ assert.equal(moons.length,2);
+ assert.equal(clickables.filter(mesh=>mesh.userData.poi?.kind==='floating_city').length,2);
+ const turquoise=new THREE.Color(spec.palette.primary);
+ assert.ok(surfaceColors.some(([r,g,b])=>Math.abs(r-turquoise.r)<1e-6&&Math.abs(g-turquoise.g)<1e-6&&Math.abs(b-turquoise.b)<1e-6));
+ const missionWorld=buildWorld(THREE,o,spec,{id:'vice-nebula'}).group,missionSurfaceColors=[];
+ missionWorld.traverse(mesh=>{
+  const colors=mesh.geometry?.getAttribute?.('color');
+  if(colors)for(let i=0;i<colors.count;i++)missionSurfaceColors.push([colors.getX(i),colors.getY(i),colors.getZ(i)]);
+ });
+ assert.ok(missionSurfaceColors.some(([r,g,b])=>Math.abs(r-turquoise.r)<1e-6&&Math.abs(g-turquoise.g)<1e-6&&Math.abs(b-turquoise.b)<1e-6));
+ const violetGlow=[];
+ group.traverse(mesh=>{if(mesh.isMesh&&mesh.material.color?.getHexString()==='8561d7')violetGlow.push(mesh)});
+ assert.ok(violetGlow.length>0);
+});
+
+test('WorldSpec scale changes the deterministic body size and crater count renders on rocky worlds',()=>{
+ const o=object('planeta','A giant rocky planet with four impact craters',134);
+ const spec=fallbackWorldSpec(o),base=buildWorld(THREE,o,{...spec,scale:'standard'});
+ const large=buildWorld(THREE,o,{...spec,scale:'large'});
+ const craters=[];
+ large.group.traverse(mesh=>{if(mesh.isMesh&&mesh.userData.poi?.kind==='craters')craters.push(mesh)});
+ assert.equal(spec.features.find(f=>f.kind==='craters').count,4);
+ assert.equal(large.size,base.size*1.5);
+ assert.equal(craters.length,4);
 });

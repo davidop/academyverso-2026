@@ -1,0 +1,235 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {brief,spec,review,hash} from './contract.mjs';
+import {fallbackWorldSpec} from '../../web/worlds/spec.mjs';
+test('brief accepts only bounded design or rejects closed',()=>{
+ assert.equal(brief({decision:'accept',concept:'Oceans',requirements:['three moons']}).decision,'accept');
+ assert.throws(()=>brief({decision:'reject',concept:'bad',requirements:[]}));
+ assert.throws(()=>brief({decision:'accept',concept:'x',requirements:[],code:'eval()'}));
+});
+test('spec rejects unknown executable fields',()=>{
+ const valid=fallbackWorldSpec({issue_number:1,type:'planeta',description:'tres lunas'});
+ assert.doesNotThrow(()=>spec(valid));
+ assert.throws(()=>spec({...valid,script:'alert(1)'}));
+});
+test('factory candidate accepts only validated declarative ring glow',()=>{
+ const value=fallbackWorldSpec({issue_number:130,type:'planeta',name:'Marea Azul',description:'Anillo dorado que brilla al amanecer'});
+ assert.equal(value.features.find(f=>f.kind==='ring').glow,'dawn');
+ assert.doesNotThrow(()=>spec(value,{type:'planeta'}));
+});
+test('review must approve exact hash and contain no findings',()=>{
+ const h=hash('candidate');
+ assert.doesNotThrow(()=>review({decision:'approve',spec_sha256:h,findings:[]},h));
+ assert.throws(()=>review({decision:'approve',spec_sha256:hash('different'),findings:[]},h));
+ assert.throws(()=>review({decision:'reject',spec_sha256:h,findings:[]},h));
+ assert.throws(()=>review({decision:'approve',spec_sha256:h,findings:['missing moon']},h));
+});
+test('replay writes require default-branch dispatch and the generated coordinator stays in sync',()=>{
+ const source=readFileSync(new URL('./coordinator.yml',import.meta.url),'utf8');
+ const generated=readFileSync(new URL('../../.github/workflows/planet-factory-c.yml',import.meta.url),'utf8');
+ assert.equal(generated,source);
+ const jobs=[...source.matchAll(/^  ([a-z][\w-]*):\r?$/gm)];
+ const jobBlock=name=>{
+  const index=jobs.findIndex(match=>match[1]===name);
+  assert.notEqual(index,-1,`missing ${name} job`);
+  return source.slice(jobs[index].index,jobs[index+1]?.index);
+ };
+ for(const name of ['prepare','publish','terminal'])
+  assert.match(jobBlock(name),/inputs\.mode == 'replay'.*github\.ref == 'refs\/heads\/main'/,`${name} must reject replay from a non-default ref`);
+});
+
+import {prepareProposal,prepareReplayProposal} from './prepare.mjs';
+import {labelPlan,publication} from './stages.mjs';
+import {classifyBrief} from './contract.mjs';
+import {issueBody,parseIssue} from '../../worker/src/validation.mjs';
+import {existsSync,mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {spawnSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
+test('fixture selection and deterministic preparation',()=>{
+ assert.equal(prepareProposal(null,'reject').source,'fixture');
+ assert.throws(()=>prepareProposal(null,'../../secret'));
+ const data={type:'planeta',alias:'QA',name:'Nexus',description:'[GTA:VICE-NEBULA] Planeta oceánico con tres lunas'};
+ const event={action:'opened',issue:{number:42,state:'open',body:issueBody(data)}};
+ const p=prepareProposal(event);assert.equal(p.description,data.description);
+ assert.equal(prepareProposal({...event,action:'reopened'}).issue_number,42);
+ assert.throws(()=>prepareProposal({...event,issue:{...event.issue,body:event.issue.body+'\n### Tipo de objeto\nplaneta'}}));
+ assert.throws(()=>classifyBrief({decision:'accept',concept:'Sin marcador',requirements:[]},p));
+ assert.equal(classifyBrief({decision:'reject',concept:'No apta',requirements:[]},p),'reject');
+});
+test('labels are a projection, never a way to bypass sequencing',()=>{
+ assert.deepEqual(labelPlan(['cosmic-object','planet:admission'],'planet:design'),{add:'planet:design',remove:['planet:admission']});
+ assert.throws(()=>labelPlan(['planet:design'],'planet:ready'));
+ assert.deepEqual(labelPlan(['planet:ready'],'planet:held'),{add:null,remove:[]});
+ assert.throws(()=>labelPlan(['planet:build','planet:review'],'planet:ready'));
+});
+test('only a deliberately reopened held issue can restart at admission',()=>{
+ assert.deepEqual(labelPlan(['planet:held'],'planet:admission',{allowHeldRetry:true}),{add:'planet:admission',remove:['planet:held']});
+ assert.throws(()=>labelPlan(['planet:held'],'planet:admission'));
+ assert.throws(()=>labelPlan(['planet:ready'],'planet:admission',{allowHeldRetry:true}));
+});
+test('publication binds exact candidate, issue snapshot, curated text and review',()=>{
+ const data={type:'planeta',alias:'QA',name:'Nexus',description:'Planeta oceánico con tres lunas'};
+ const body=issueBody(data),p=prepareProposal({action:'opened',issue:{number:42,state:'open',body}});
+ const value=fallbackWorldSpec({issue_number:42,...data}),bytes=Buffer.from(JSON.stringify(value,null,2)+'\n');
+ const candidate={value,bytes,digest:hash(bytes)},design={decision:'accept',concept:'Planeta oceánico con tres lunas.',requirements:['tres lunas']},verdict={decision:'approve',spec_sha256:candidate.digest,findings:[]};
+ const pub=publication(p,design,candidate,verdict,body);
+ assert.equal(parseIssue(pub.body).description,design.concept);
+ assert.ok(pub.comment.includes(candidate.digest));
+ assert.ok(pub.comment.includes(bytes.toString('base64url')));
+ assert.throws(()=>publication(p,design,candidate,verdict,body+'edit'));
+ assert.throws(()=>publication(p,design,candidate,{...verdict,spec_sha256:hash('other')},body));
+});
+
+test('raw HTML and links fail deterministic admission rather than being cleaned away',()=>{
+ const body=issueBody({type:'planeta',alias:'QA',name:'Nexus',description:'Planeta oceánico con tres lunas'});
+ const event={action:'opened',issue:{number:42,state:'open',body:body.replace('tres lunas','tres lunas <span>oculto</span>')}};
+ assert.throws(()=>prepareProposal(event),ProposalRejected);
+});
+
+import {ProposalRejected} from './prepare.mjs';
+import {prepareRawIssue} from './prepare.mjs';
+test('raw intake accepts bounded descriptions for normalization and holds deterministic compatibility conflicts',()=>{
+ const long='Planeta oceánico con tres lunas. '.repeat(12);
+ const event={action:'opened',issue:{number:52,state:'open',body:issueBody({type:'planeta',alias:'QA',name:'Nexus',description:long})}};
+ const admitted=prepareProposal(event);
+ assert.ok(admitted.description.length>280);
+ assert.equal(prepareProposal({...event,issue:{...event.issue,body:issueBody({type:'planeta',alias:'QA',name:'Nexus',description:'Portal dimensional junto a un océano azul'})}}).hold_reason,'unsupported_capability');
+});
+test('compatible feature mentions do not contradict the selected object type',()=>{
+ const description='Un planeta con una luna brillante.';
+ const proposal=prepareProposal({action:'opened',issue:{number:54,state:'open',body:issueBody({type:'planeta',alias:'QA',name:'Nexus',description})}});
+ assert.equal(proposal.hold_reason,null);
+});
+test('description exactly at the raw bound reaches normalization without a hold',()=>{
+ const description='a'.repeat(2400);
+ const proposal=prepareProposal({action:'opened',issue:{number:55,state:'open',body:issueBody({type:'planeta',alias:'QA',name:'Nexus',description})}});
+ assert.equal(proposal.hold_reason,null);
+ assert.equal(proposal.description.length,2400);
+});
+test('long raw description is normalized before publication while published and Worker descriptions remain capped',()=>{
+ const description='Planeta oceánico con tres lunas. '.repeat(12),data={type:'planeta',alias:'QA',name:'Nexus',description},body=issueBody(data);
+ const proposal=prepareProposal({action:'opened',issue:{number:53,state:'open',body}});
+ const value=fallbackWorldSpec({issue_number:53,...data}),bytes=Buffer.from(JSON.stringify(value,null,2)+'\n'),candidate={value,bytes,digest:hash(bytes)};
+ const concept='Planeta oceánico con tres lunas.';
+ const result=publication(proposal,{decision:'accept',concept,requirements:['tres lunas']},candidate,{decision:'approve',spec_sha256:candidate.digest,findings:[]},body);
+ assert.equal(parseIssue(result.body).description,concept);
+ assert.ok(parseIssue(result.body).description.length<=280);
+ assert.throws(()=>parseIssue(body),/description: longitud permitida/);
+});
+test('preflight holds clear type conflicts and over-limit counts without echoing proposal text',()=>{
+ const held=prepareRawIssue({type:'luna',alias:'QA',name:'Nexus',description:'Un planeta con cinco lunas'});
+ assert.deepEqual(held,{hold_reason:'type_mismatch'});
+ assert.equal(prepareRawIssue({type:'planeta',alias:'QA',name:'Nexus',description:'Un planeta con cinco lunas'}).hold_reason,'feature_count_exceeded');
+});
+import {canMarkReplayHeld,parseReplayIssueNumber} from './replay.mjs';
+import {admitReplayIssue} from './stages.mjs';
+function publishFor(body,n=42){
+ const p=prepareProposal({action:'opened',issue:{number:n,state:'open',body}});
+ const data={type:p.type,name:p.name,alias:p.alias,description:p.description};
+ const value=fallbackWorldSpec({issue_number:n,...data}),bytes=Buffer.from(JSON.stringify(value,null,2)+'\n');
+ const candidate={value,bytes,digest:hash(bytes)},design={decision:'accept',concept:'Planeta azul con tres lunas.',requirements:['tres lunas']};
+ return publication(p,design,candidate,{decision:'approve',spec_sha256:candidate.digest,findings:[]},body);
+}
+test('publication replaces a multi-line description (LF y CRLF) entera, sin perder la sección siguiente',()=>{
+ const lf=issueBody({type:'planeta',alias:'QA',name:'Nexus',description:'Planeta azul\ncon tres lunas visibles'});
+ for(const body of [lf,lf.replace(/\n/g,'\r\n'),lf.split('\n\n---')[0]]){
+  const pub=publishFor(body);
+  assert.equal(parseIssue(pub.body).description,'Planeta azul con tres lunas.');
+  assert.doesNotMatch(pub.body,/con tres lunas visibles/);
+  assert.equal(parseIssue(pub.body).name,'Nexus');
+ }
+});
+test('el comentario ata la publicación al cuerpo exacto que se publica',()=>{
+ const pub=publishFor(issueBody({type:'planeta',alias:'QA',name:'Nexus',description:'Planeta azul con tres lunas'}));
+ assert.match(pub.comment,new RegExp('^factory-body-sha256: '+hash(pub.body)+'$','m'));
+});
+test('el estado terminal se puede aplicar aunque la admisión no llegara a etiquetarse',()=>{
+ assert.deepEqual(labelPlan(['cosmic-object'],'planet:held'),{add:'planet:held',remove:[]});
+ assert.deepEqual(labelPlan([],'planet:rejected'),{add:'planet:rejected',remove:[]});
+ assert.throws(()=>labelPlan([],'planet:ready'));
+});
+test('los rechazos de contenido son deterministas (rejected); un evento inválido no',()=>{
+ const body=issueBody({type:'planeta',alias:'QA',name:'Nexus',description:'Planeta azul con tres lunas'});
+ assert.throws(()=>prepareProposal({action:'opened',issue:{number:42,state:'open',body:body.replace('planeta','script')}}),ProposalRejected);
+ assert.throws(()=>prepareProposal({action:'opened',issue:{number:42,state:'open',body:body+'\n### Nombre del objeto\nOtro'}}),ProposalRejected);
+ assert.throws(()=>prepareProposal({action:'edited',issue:{number:42,state:'open',body}}),e=>!(e instanceof ProposalRejected));
+});
+
+test('manual replay admits only open, unprocessed cosmic-object issues',()=>{
+ const body=issueBody({type:'planeta',alias:'QA',name:'Nexus',description:'Planeta azul con tres lunas'});
+ const issue={number:142,state:'open',body,labels:[{name:'cosmic-object'}]};
+ const proposal=prepareProposal({action:'replay',issue});
+ assert.equal(proposal.source,'issue');
+ assert.equal(proposal.issue_number,142);
+ assert.equal(proposal.body_sha256,hash(body));
+ assert.equal(prepareReplayProposal('142',issue).issue_number,142);
+ assert.throws(()=>prepareReplayProposal('143',issue),/Replay snapshot issue mismatch/);
+ for(const invalid of [
+  {...issue,state:'closed'},
+  {...issue,labels:[]},
+  {...issue,labels:[{name:'cosmic-object'},{name:'planet:held'}]},
+  {...issue,labels:[{name:'cosmic-object'},{name:'planet:admission'}]},
+  {...issue,pull_request:{url:'https://example.test/pr/142'}}
+ ]) assert.throws(()=>prepareProposal({action:'replay',issue:invalid}),/Invalid replay target/);
+});
+
+test('manual replay accepts only a plain positive safe issue number',()=>{
+ assert.equal(parseReplayIssueNumber('142'),142);
+ for(const invalid of ['', '0', '01', '-1', '1.5', '1;echo bad', '9007199254740992']){
+  assert.throws(()=>parseReplayIssueNumber(invalid),/Invalid replay issue number/);
+ }
+});
+
+test('replay failure can mark held only after a valid target entered an active stage',()=>{
+ const base={number:142,state:'open',body:'valid',labels:[{name:'cosmic-object'}]};
+ assert.equal(canMarkReplayHeld({...base,labels:[...base.labels,{name:'planet:admission'}]}),true);
+ assert.equal(canMarkReplayHeld(base),false);
+ assert.equal(canMarkReplayHeld({...base,state:'closed',labels:[...base.labels,{name:'planet:admission'}]}),false);
+ assert.equal(canMarkReplayHeld({...base,labels:[{name:'planet:admission'}]}),false);
+ assert.equal(canMarkReplayHeld({...base,labels:[...base.labels,{name:'planet:ready'}]}),false);
+});
+
+test('replay snapshots the exact eligible issue before applying admission and leaves invalid targets untouched',async t=>{
+ const root=mkdtempSync(join(tmpdir(),'planet-factory-replay-'));
+ t.after(()=>rmSync(root,{recursive:true,force:true}));
+ const body=issueBody({type:'planeta',alias:'QA',name:'Nexus',description:'Planeta azul con tres lunas'});
+ const issue={number:142,state:'open',body,labels:[{name:'cosmic-object'}]};
+ const snapshotPath=join(root,'replay','issue.json'),calls=[];
+ const api=async(method,path,payload)=>{
+  calls.push({method,path,payload});
+  if(method==='GET'&&path==='/labels/planet%3Aadmission')return {name:'planet:admission'};
+  if(method==='POST'&&path==='/issues/142/labels'){
+   assert.deepEqual(JSON.parse(readFileSync(snapshotPath,'utf8')),issue);
+   return {};
+  }
+  throw Error('Unexpected fake GitHub call: '+method+' '+path);
+ };
+ await admitReplayIssue(issue,api,snapshotPath);
+ assert.equal(calls.at(-1).path,'/issues/142/labels');
+ assert.equal(existsSync(snapshotPath),true);
+ const writes=[];
+ await assert.rejects(admitReplayIssue({...issue,labels:[]},async(...args)=>writes.push(args),join(root,'invalid.json')),/Invalid replay target/);
+ assert.deepEqual(writes,[]);
+ assert.equal(existsSync(join(root,'invalid.json')),false);
+});
+
+test('workflow dispatch replay CLI consumes its admission snapshot and emits the normal proposal artifact',t=>{
+ const root=mkdtempSync(join(tmpdir(),'planet-factory-replay-cli-'));
+ t.after(()=>rmSync(root,{recursive:true,force:true}));
+ const body=issueBody({type:'planeta',alias:'QA',name:'Nexus',description:'Planeta azul con tres lunas'});
+ const issue={number:142,state:'open',body,labels:[{name:'cosmic-object'}]};
+ const snapshot=join(root,'planet-input','replay','issue.json'),output=join(root,'github-output');
+ mkdirSync(join(root,'planet-input','replay'),{recursive:true});
+ writeFileSync(snapshot,JSON.stringify(issue));
+ const result=spawnSync(process.execPath,[fileURLToPath(new URL('./prepare.mjs',import.meta.url))],{
+  cwd:root,encoding:'utf8',env:{...process.env,GITHUB_EVENT_NAME:'workflow_dispatch',REPLAY_ISSUE_NUMBER:'142',GITHUB_OUTPUT:output,FIXTURE:'valid'}
+ });
+ assert.equal(result.status,0,result.stderr);
+ assert.equal(readFileSync(output,'utf8').trim(),'admission=accept');
+ const proposal=JSON.parse(readFileSync(join(root,'planet-input','proposal','proposal.json'),'utf8'));
+ assert.equal(proposal.source,'issue');
+ assert.equal(proposal.issue_number,142);
+ assert.equal(proposal.body_sha256,hash(body));
+});

@@ -10,9 +10,13 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with: {node-version: '22'}
+      - name: Workflow YAML parses
+        # Un workflow que no parsea no falla en el PR: GitHub solo lo rechaza al llegar a main.
+        run: |
+          for f in .github/workflows/*.yml; do npx --yes js-yaml@4.1.0 "$f" > /dev/null || { echo "YAML inválido: $f"; exit 1; }; done
       - name: Static JavaScript checks
         run: |
           node --check web/app.js
@@ -56,8 +60,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with: {node-version: '22'}
       - name: Install browser automation
         run: |
@@ -71,7 +75,7 @@ jobs:
         run: node scripts/worldgen-visual.mjs
       - name: WebMCP mock browser integration (no API writes)
         run: node scripts/webmcp-smoke.mjs
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: academyverso-worldgen-screenshots
@@ -83,8 +87,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with: {node-version: '24'}
       - name: Install Slidev dependencies
         working-directory: presentation
@@ -99,8 +103,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with: {node-version: '22'}
       - name: Install Slidev dependencies
         working-directory: presentation
@@ -112,7 +116,7 @@ jobs:
         run: npm run test:visual
       - name: Upload Slidev visual evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: academyverso-visual-${{ github.run_id }}
           path: |
