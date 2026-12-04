@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sourceBodySha256, deploymentReplayKey } from './replay.mjs';
-import { publishReplayWithReceipt } from './publication-receipt.mjs';
+import { publishReplayWithReceipt, loadReplayPublicationReceipt } from './publication-receipt.mjs';
 
 const original = 'Original held body';
 const finalBody = 'Curated body with publication marker';
@@ -98,4 +98,16 @@ test('a prepared receipt refuses a source body changed to neither exact original
   state.issue.body = 'tampered after prepared receipt';
   await assert.rejects(publishReplayWithReceipt(api, plan, 'factory-app[bot]'), /neither original nor prepared final/);
   assert.ok(state.comments.every(comment => !comment.body.includes('factory:ready:v1')));
+});
+
+ test('persisted hash-only plan resumes after PATCH without new candidate or duplicate comment', async () => {
+  const {state, api} = fixture({failAfter: 'PATCH /issues/18'});
+  await assert.rejects(publishReplayWithReceipt(api, plan, 'factory-app[bot]'), /simulated lost response/);
+  const recovered = await loadReplayPublicationReceipt(api, replay, specHash, 'factory-app[bot]');
+  assert.equal(recovered.originalBody, undefined);
+  assert.equal(recovered.originalBodySha256, originalHash);
+  await assert.rejects(publishReplayWithReceipt(api, {...recovered, originalBodySha256: '0'.repeat(64)}, 'factory-app[bot]'), /hash mismatch/);
+  await publishReplayWithReceipt(api, recovered, 'factory-app[bot]');
+  assert.deepEqual(state.issue.labels, ['cosmic-object','planet:ready']);
+  assert.equal(state.comments.filter(c=>c.body===plan.expectedComment).length, 1);
 });

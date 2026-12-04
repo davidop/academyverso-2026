@@ -75,12 +75,12 @@ test('authorized deployment replay snapshots only the exact held source and rout
     { user: { login: 'github-actions[bot]' }, body: marker },
     { user: { login: 'triage-bot[bot]' }, body: `[planet-feature-source:v1]\nfeature-request: #44\nsource-body-sha256: ${bodySha}` }
   ];
-  const deploymentEvent = { deployment: { id: 501, sha: deploymentSha }, deployment_status: { state: 'success' } };
+  const deploymentEvent = { deployment: { id: 501, sha: deploymentSha, environment: 'github-pages' }, deployment_status: { state: 'success', environment: 'github-pages' } };
   const calls = [];
   const api = async (method, path, payload, allow404) => {
     calls.push({ method, path, payload });
-    if (method === 'GET' && path === '/deployments/501') return { sha: deploymentSha };
-    if (method === 'GET' && path === '/deployments/501/statuses?per_page=1') return [{ state: 'success' }];
+    if (method === 'GET' && path === '/deployments/501') return { sha: deploymentSha, environment: 'github-pages' };
+    if (method === 'GET' && path === '/deployments/501/statuses?per_page=1') return [{ state: 'success', environment: 'github-pages' }];
     if (method === 'GET' && path.startsWith('/search/issues?')) return { total_count: 1, items: [{ number: 7 }] };
     if (method === 'GET' && path === '/pulls/7') return { number: 7, merged_at: '2026-12-01T10:00:00Z', state: 'closed', merge_commit_sha: mergeSha, body: 'Implements feature request #44', labels: [{ name: 'agent-proposed' }] };
     if (method === 'GET' && path === `/compare/${mergeSha}...${deploymentSha}`) return { status: 'ahead' };
@@ -152,4 +152,15 @@ test('duplicate deployment deliveries keep one key and are recognized only after
   assert.equal(duplicate.action, 'already-published');
   assert.throws(() => authorizeDeploymentReplay({ ...input(), sourceIssue: { ...sourceIssue, labels: ['cosmic-object', 'planet:ready'], body: 'published body' }, sourceComments: [...input().sourceComments, readyComment] }), /Replay|source|snapshot|receipt/i);
   assert.throws(() => authorizeDeploymentReplay({ ...input(), sourceIssue: { ...sourceIssue, labels: ['cosmic-object', 'planet:ready'], body: 'published body' } }), /Replay|source|snapshot|receipt/i);
+});
+
+test('closed implemented feature remains a valid deployment replay source', () => {
+  assert.equal(authorizeDeploymentReplay({...input(), featureIssue: {...featureIssue, state:'closed'}}).action, 'replay');
+  assert.throws(()=>authorizeDeploymentReplay({...input(), featureIssue: {...featureIssue, state:'closed',labels:[]}}), /feature/);
+});
+
+test('staging deployment cannot start replay or mutate an issue', async()=>{
+ const calls=[];
+ await assert.rejects(admitDeploymentReplay(async(...args)=>{calls.push(args);}, {deployment:{id:501,sha:deploymentSha,environment:'staging'},deployment_status:{state:'success',environment:'staging'}}, 'davidop/academyverso-2026','triage-bot[bot]'), /production deployment/);
+ assert.equal(calls.length,0);
 });

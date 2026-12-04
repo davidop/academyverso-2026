@@ -10,7 +10,7 @@ function identity(plan) {
   if (!replay || replay.action !== 'replay') throw Error('Replay authorization is missing');
   const key = deploymentReplayKey({ featureIssue: replay.featureIssue, mergeSha: replay.mergeSha,
     deploymentSha: replay.deploymentSha, sourceIssue: replay.sourceIssue, sourceBodySha256: replay.sourceBodySha256 });
-  if (key !== replay.idempotencyKey || plan.originalBody == null || typeof plan.expectedBody !== 'string' || typeof plan.expectedComment !== 'string') {
+  if (key !== replay.idempotencyKey || (plan.originalBody == null && !/^[0-9a-f]{64}$/.test(plan.originalBodySha256 || '')) || typeof plan.expectedBody !== 'string' || typeof plan.expectedComment !== 'string') {
     throw Error('Invalid replay publication identity');
   }
   const originalHash = plan.originalBody == null ? plan.originalBodySha256 : sourceBodySha256(plan.originalBody);

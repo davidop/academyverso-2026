@@ -26,7 +26,7 @@ const unsupportedSemanticClues=[
  /\b(?:pearlescent|iridescent|opalescent)\s+(?:seas?|clouds?)\b|\bmares?\s+nacarad[oa]s?\b|\bnacarad[oa]s?\b|\bnubes?\s+(?:iridiscentes?|tornasoladas?)\b/i,
  /\b(?:waterfalls?|cascades?)\b.{0,60}\b(?:upwards?|upward|skyward|hacia arriba|ascend\w*)\b|\bcascadas?\b.{0,50}\b(?:fluyen?|flow|ascienden?)\b.{0,30}\b(?:upwards?|hacia arriba|cielo)\b/i,
  /\b(?:crystals?|cristales|formaciones cristalinas)\b.{0,80}\b(?:stores?|absorbs?|almacena|almacenan|captura|capturan)\b.{0,40}\b(?:light|moonlight|luz)\b.{0,40}\b(?:three|3|tres)\s+(?:moons?|lunas?)\b/i,
- /\b(?:floating|levitating|suspended)\s+(?:particles?|cities|bridges?)\b|\b(?:particles?|cities|bridges?)\s+(?:floating|levitating|suspended)\b|\bparticulas\b.{0,40}\b(?:flotantes?|flotan)\b|\bciudades\b.{0,50}\b(?:flotantes?|levitan|levitan)\b|\bpuentes\s+suspendidos\b/i,
+ /\b(?:floating|levitating|suspended)\s+(?:particles?|bridges?)\b|\b(?:particles?|bridges?)\s+(?:floating|levitating|suspended)\b|\bparticulas\b.{0,40}\b(?:flotantes?|flotan)\b|\bciudades\b.{0,50}\b(?:levitan|flotan)\b.{0,60}\b(?:gravitacionales?|gravedad|movimiento|orbitan)\b|\b(?:floating|levitating)\s+cities\b.{0,80}\b(?:gravity|gravitational|moving|orbiting)\b|\bpuentes\s+suspendidos\b/i,
  /\b(?:transparent|translucent)\s+(?:fauna|crystal architecture|buildings?)\b|\b(?:fauna|crystal architecture|buildings?)\s+(?:transparent|translucent)\b|\b(?:fauna|animales)\s+transparentes?\b|\b(?:crystal architecture|crystal buildings?|arquitectura cristalina|edificios? de cristal)\b.{0,30}\b(?:translucent|translucida|translucido)\b/i,
  /\b(?:flying|voladoras?)\s+(?:jellyfish|medusas?)\b|\bmedusas?\s+voladoras?\b/i,
  /\b(?:metallic)\s+(?:leaves?)\b|\b(?:leaves?|hojas)\s+(?:metallic|metalicas?)\b/i,

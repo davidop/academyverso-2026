@@ -54,7 +54,7 @@ export function authorizeDeploymentReplay({deployment,pr,compare,featureIssue,so
  if(!deployment||deployment.state!=='success'||!isValidIssueNumber(deployment.id)||!SHA.test(deployment.sha||''))throw Error('Replay requires a successful deployment with an exact revision');
  if(!pr||!isValidIssueNumber(pr.number)||pr.merged!==true||!SHA.test(pr.mergeCommitSha||'')||!Array.isArray(pr.labels)||!pr.labels.includes('agent-proposed'))throw Error('Replay requires a merged feature PR');
  if(!['ahead','identical'].includes(compare?.status))throw Error('Feature merge commit is not an ancestor of the deployed revision');
- if(!featureIssue||!isValidIssueNumber(featureIssue.number)||featureIssue.state!=='open'||!names(featureIssue).includes('feature-request')||!new RegExp(`(?:^|[^\\w])#${featureIssue.number}(?:\\b|$)`).test(pr.body||''))throw Error('Merged PR does not link one open feature request');
+ if(!featureIssue||!isValidIssueNumber(featureIssue.number)||!['open','closed'].includes(featureIssue.state)||!names(featureIssue).includes('feature-request')||!new RegExp(`(?:^|[^\\w])#${featureIssue.number}(?:\\b|$)`).test(pr.body||''))throw Error('Merged PR does not link one valid feature request');
  if(typeof trustedTriageBot!=='string'||!trustedTriageBot)throw Error('Trusted feature-request author is unavailable');
  const {sourceIssue:sourceIssueNumber,sourceBodySha256:digest}=parseFeatureSource(featureIssue);
  const replayKey=deploymentReplayKey({featureIssue:featureIssue.number,mergeSha:pr.mergeCommitSha,deploymentSha:deployment.sha,sourceIssue:sourceIssueNumber,sourceBodySha256:digest});

@@ -29,6 +29,7 @@ permissions:
 concurrency:
   group: planet-factory-coordinator-${{ github.repository }}
   cancel-in-progress: false
+  queue: max
 env:
   REPLAY_ISSUE_NUMBER: ${{ inputs.mode == 'replay' && inputs.issue_number || '' }}
   EXPECTED_BOT: ${{ vars.ACADEMYVERSO_TRIAGE_BOT }}
@@ -122,6 +123,13 @@ jobs:
   construct:
     needs: gate-brief
     if: needs.gate-brief.outputs.decision == 'accept'
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+      pull-requests: read
+      issues: read
+      id-token: write
     uses: ./.github/workflows/planet-c-build.lock.yml
     with:
       stage: build
@@ -155,6 +163,13 @@ jobs:
         run: node experiments/planet-factory-c/stages.mjs stage planet:review
   review:
     needs: gate-spec
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+      pull-requests: read
+      issues: read
+      id-token: write
     uses: ./.github/workflows/planet-c-review.lock.yml
     with:
       stage: review

@@ -290,3 +290,19 @@ test('workflow dispatch replay CLI consumes its admission snapshot and emits the
  assert.equal(proposal.issue_number,142);
  assert.equal(proposal.body_sha256,hash(body));
 });
+
+test('static floating cities are supported but unsupported gravitational behavior stays held',()=>{
+ for(const description of ['Planeta con ciudades flotantes','Planet with floating cities']){
+  assert.equal(prepareRawIssue({type:'planeta',alias:'QA',name:'Nexus',description}).hold_reason,null);
+ }
+ assert.equal(prepareRawIssue({type:'planeta',alias:'QA',name:'Nexus',description:'ciudades que levitan gracias a minerales gravitacionales'}).hold_reason,'unsupported_capability');
+});
+test('shared coordinator retains pending arrivals and delegates OIDC only to required reusable calls',()=>{
+ const source=readFileSync(new URL('./coordinator.yml',import.meta.url),'utf8');
+ assert.match(source,/cancel-in-progress: false\n  queue: max/);
+ for(const job of ['construct','review']){
+  const block=source.split('\n  '+job+':\n')[1].split(/\n  [a-z][\w-]*:\n/)[0];
+  assert.match(block,/id-token: write/);
+ }
+ assert.equal((source.match(/id-token: write/g)||[]).length,2);
+});

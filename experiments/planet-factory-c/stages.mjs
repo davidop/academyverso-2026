@@ -53,7 +53,8 @@ function apiFactory(token,repo,issueNo){
  if(!token||!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)||!Number.isSafeInteger(issueNo)||issueNo<1)throw Error('Invalid trusted GitHub context');
  const base='https://api.github.com/repos/'+repo;
  return async(method,path,payload,allow404=false)=>{
-  const r=await fetch(base+path,{method,headers:{authorization:'Bearer '+token,accept:'application/vnd.github+json','x-github-api-version':'2022-11-28','content-type':'application/json'},...(payload?{body:JSON.stringify(payload)}:{})});
+  const url=method==='GET'&&path.startsWith('/search/issues?')?'https://api.github.com'+path:base+path;
+  const r=await fetch(url,{method,headers:{authorization:'Bearer '+token,accept:'application/vnd.github+json','x-github-api-version':'2022-11-28','content-type':'application/json'},...(payload?{body:JSON.stringify(payload)}:{})});
   if(allow404&&r.status===404)return null;
   if(!r.ok)throw Error('GitHub stage operation failed: '+r.status);
   if(r.status===204)return null;return r.json();
@@ -104,11 +105,11 @@ function labelNames(item){return Array.isArray(item?.labels)?item.labels.map(x=>
 function referencedIssueNumbers(text){return [...new Set([...(text||'').matchAll(/(?:^|[^\w])#([1-9]\d*)(?:\b|$)/g)].map(m=>Number(m[1])))];}
 export async function resolveDeploymentReplay(api,deploymentEvent,repo,trustedTriageBot){
  const deployment=deploymentEvent?.deployment,status=deploymentEvent?.deployment_status;
- if(!deployment||!Number.isSafeInteger(deployment.id)||typeof deployment.sha!=='string'||!status||status.state!=='success')throw Error('Replay requires a successful deployment event');
+ if(!deployment||!Number.isSafeInteger(deployment.id)||typeof deployment.sha!=='string'||!status||status.state!=='success'||deployment.environment!=='github-pages'||status.environment!=='github-pages')throw Error('Replay requires a successful production deployment event');
  const currentDeployment=await api('GET',`/deployments/${deployment.id}`);
- if(currentDeployment.sha!==deployment.sha)throw Error('Deployment revision changed');
+ if(currentDeployment.sha!==deployment.sha||currentDeployment.environment!=='github-pages')throw Error('Deployment revision changed');
  const statuses=await api('GET',`/deployments/${deployment.id}/statuses?per_page=1`);
- if(!Array.isArray(statuses)||statuses[0]?.state!=='success')throw Error('Deployment is not currently successful');
+ if(!Array.isArray(statuses)||statuses[0]?.state!=='success'||statuses[0]?.environment!=='github-pages')throw Error('Deployment is not currently successful');
  const query=encodeURIComponent(`repo:${repo} is:merged type:pr label:agent-proposed`);
  const search=await api('GET',`/search/issues?q=${query}&per_page=100&page=1`);
  if(!Array.isArray(search.items)||search.total_count>1000)throw Error('Merged feature PR search is incomplete');
@@ -147,7 +148,7 @@ export async function verifyLiveDeploymentReplay(api,replay){
  const statuses=await api('GET',`/deployments/${replay.deploymentId}/statuses?per_page=1`);
  const pr=await api('GET',`/pulls/${replay.pullRequest}`);
  const compare=await api('GET',`/compare/${replay.mergeSha}...${replay.deploymentSha}`);
- if(deployment.sha!==replay.deploymentSha||statuses?.[0]?.state!=='success'||!pr.merged_at||pr.merge_commit_sha?.toLowerCase()!==replay.mergeSha||!['ahead','identical'].includes(compare?.status))throw Error('Feature deployment is no longer verified at the authorized revision');
+ if(deployment.sha!==replay.deploymentSha||deployment.environment!=='github-pages'||statuses?.[0]?.environment!=='github-pages'||statuses?.[0]?.state!=='success'||!pr.merged_at||pr.merge_commit_sha?.toLowerCase()!==replay.mergeSha||!['ahead','identical'].includes(compare?.status))throw Error('Feature deployment is no longer verified at the authorized revision');
  return true;
 }
 export async function admitDeploymentReplay(api,deploymentEvent,repo,trustedTriageBot,snapshotPath='planet-input/replay/authorization.json'){
@@ -179,7 +180,7 @@ if(process.argv[1]&&import.meta.url===new URL('file://'+process.argv[1]).href){
  const authorization=deploymentReplayRun&&existsSync(authorizationPath)?JSON.parse(readFileSync(authorizationPath,'utf8')):null;
  const deploymentReplay=authorization?.replay||handoffProposal?.deployment_replay||null;
  const sourceNo=deploymentReplay?.sourceIssue||(deploymentReplayRun&&process.env.REPLAY_SOURCE_ISSUE_NUMBER?parseReplayIssueNumber(process.env.REPLAY_SOURCE_ISSUE_NUMBER):null);
- if(eventName!=='issues'&&!replayNumber&&!(deploymentReplayRun&&target==='planet:admission')){console.log('Preview only; no GitHub label or publication write');}
+ if(eventName!=='issues'&&!replayNumber&&!deploymentReplayRun){console.log('Preview only; no GitHub label or publication write');}
  else{
   const event=eventName==='issues'?JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH,'utf8')):null;
   if(eventName==='issues'&&(event.action!=='labeled'||event.label?.name!=='planet:capability-approved'||!process.env.EXPECTED_BOT||event.sender?.login!==process.env.EXPECTED_BOT||event.issue?.pull_request))throw Error('Not a trusted capability-approved issue event');
