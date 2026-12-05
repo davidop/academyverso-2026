@@ -101,6 +101,10 @@ test('feature risk decision workflow consumes the Haiku event and only emits an 
   const haiku = read('../../.github/workflows/planet-feature-haiku-review.md');
   assert.match(haiku, /Feature Haiku review receipt: v1/);
   assert.match(haiku, /Findings: <non-negative integer, or unknown>/);
+  assert.match(haiku, /method: get_files/);
+  assert.match(haiku, /perPage: 1/);
+  assert.match(haiku, /page: [nN]/);
+  assert.match(haiku, /Do not call `get_diff`/);
 });
 
 test('risk decisions serialize all revisions of the same PR source branch', () => {
