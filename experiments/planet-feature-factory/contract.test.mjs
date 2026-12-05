@@ -138,6 +138,21 @@ test('GH AW compiles the status-only detection gate into the generated job depen
   assert.doesNotMatch(gateJob, /detection-gate:/);
 });
 
+test('custom risk workflow jobs honor the feature-factory kill switch', () => {
+  const workflow = readFileSync(new URL('../../.github/workflows/planet-feature-risk-decision.md', import.meta.url), 'utf8');
+  const workflowLock = readFileSync(new URL('../../.github/workflows/planet-feature-risk-decision.lock.yml', import.meta.url), 'utf8');
+  const sourceResolver = workflow.match(/^  resolve-pr:\r?\n([\s\S]*?)(?=^  [\w-]+:|^safe-outputs:)/m)?.[1] ?? '';
+  const sourceGate = workflow.match(/^  fail-closed-risk:\r?\n([\s\S]*?)(?=^  [\w-]+:|^safe-outputs:)/m)?.[1] ?? '';
+  const lockResolver = workflowLock.match(/^  resolve-pr:\r?\n([\s\S]*?)(?=^  [\w-]+:|^safe_outputs:)/m)?.[1] ?? '';
+  const lockGate = workflowLock.match(/^  fail-closed-risk:\r?\n([\s\S]*?)(?=^  [\w-]+:|^safe_outputs:)/m)?.[1] ?? '';
+  const enabledSuccessfulRun = /if:.*vars\.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true'.*github\.event\.workflow_run\.conclusion == 'success'/s;
+  const enabledSuccessfulGate = /if: always\(\).*vars\.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true'.*github\.event\.workflow_run\.conclusion == 'success'/s;
+  assert.match(sourceResolver, enabledSuccessfulRun);
+  assert.match(sourceGate, enabledSuccessfulGate);
+  assert.match(lockResolver, enabledSuccessfulRun);
+  assert.match(lockGate, enabledSuccessfulGate);
+});
+
 test('risk gate still publishes a failure check if exact PR resolution fails', () => {
   const workflow = readFileSync(new URL('../../.github/workflows/planet-feature-risk-decision.md', import.meta.url), 'utf8');
   const workflowLock = readFileSync(new URL('../../.github/workflows/planet-feature-risk-decision.lock.yml', import.meta.url), 'utf8');

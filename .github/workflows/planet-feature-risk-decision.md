@@ -32,6 +32,7 @@ tools:
     min-integrity: none
 jobs:
   resolve-pr:
+    if: vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true' && github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -54,7 +55,7 @@ jobs:
   fail-closed-risk:
     needs: [agent, safe_outputs, resolve-pr]
     detection-gate: status-only
-    if: always()
+    if: always() && vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true' && github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: read
