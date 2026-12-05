@@ -20,7 +20,8 @@ export function labelPlan(labels,target,{allowHeldRetry=false,allowDeploymentRep
  if(current.length>1)throw Error('Ambiguous stage; manual reconciliation required');
  const from=current[0];
  if(from===target)return {add:null,remove:[]};
- const consumedApproval=target==='planet:admission'&&labels.includes('planet:capability-approved')?['planet:capability-approved']:[];
+ const approvalLabel=labels.find(label=>typeof label==='string'&&label.toLowerCase()==='planet:capability-approved');
+ const consumedApproval=target==='planet:admission'&&approvalLabel?[approvalLabel]:[];
  if((allowHeldRetry||allowDeploymentReplay)&&from==='planet:held'&&target==='planet:admission')return {add:target,remove:[from,...consumedApproval]};
  // Si la admisión falla antes de poner su etiqueta, el estado terminal debe poder aplicarse igualmente.
  if(!from&&(target==='planet:held'||target==='planet:rejected'))return {add:target,remove:[]};
@@ -81,6 +82,8 @@ export async function snapshotSourceIssue(event,api,trustedBot=process.env.EXPEC
  const current=await api('GET','/issues/'+number);
  const labels=current.labels.map(label=>typeof label==='string'?label:label.name);
  if(current.state!=='open'||current.pull_request||!labels.includes('cosmic-object')||current.body!==issue.body)throw Error('Source issue body changed or is not eligible for a snapshot');
+ if(approvedSignal&&labels.some(label=>label.toLowerCase()==='planet:held'))throw Error('Held source issue cannot be admitted');
+ if(approvedSignal&&!labels.some(label=>label.toLowerCase()==='planet:capability-approved'))throw Error('Capability approval label is no longer present');
  const digest=sourceBodySha256(issue.body),expected=sourceSnapshotComment(number,digest);
  for(let page=1;page<=20;page++){
   const comments=await api('GET',`/issues/${number}/comments?per_page=100&page=${page}`);

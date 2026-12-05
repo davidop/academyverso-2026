@@ -47,11 +47,12 @@ test('issue admission is driven only by the trusted capability-approval label',(
  assert.match(source,/^  issues:\r?\n    types: \[labeled\]/m);
  assert.match(source,/github\.event\.label\.name == 'planet:capability-approved'/);
  assert.match(source,/github\.event\.sender\.login == vars\.ACADEMYVERSO_TRIAGE_BOT/);
+ assert.match(source,/!contains\(github\.event\.issue\.labels\.\*\.name, 'planet:held'\)/);
  assert.doesNotMatch(source,/github\.event\.action == 'opened'/);
 });
 
 import {prepareProposal,prepareReplayProposal} from './prepare.mjs';
-import {labelPlan,publication} from './stages.mjs';
+import {labelPlan,publication,snapshotSourceIssue} from './stages.mjs';
 import {classifyBrief} from './contract.mjs';
 import {issueBody,parseIssue} from '../../worker/src/validation.mjs';
 import {existsSync,mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
@@ -77,9 +78,28 @@ test('normal admission requires the trusted capability preflight label event',()
  try{
   const event={action:'labeled',label:{name:'planet:capability-approved'},sender:{login:'triage-app[bot]'},issue:{number:63,state:'open',labels:[{name:'planet:capability-approved'}],body}};
   assert.equal(prepareProposal(event).issue_number,63);
+  assert.throws(()=>prepareProposal({...event,issue:{...event.issue,labels:[...event.issue.labels,{name:'planet:held'}]}}),/Invalid capability approval event/);
+  assert.throws(()=>prepareProposal({...event,issue:{...event.issue,labels:[{name:'planet:capability-approved'},{name:'Planet:Held'}]}}),/Invalid capability approval event/);
+  assert.throws(()=>prepareProposal({...event,issue:{...event.issue,labels:undefined}}),/Invalid capability approval event/);
+  assert.throws(()=>prepareProposal({...event,issue:{...event.issue,labels:'planet:capability-approved'}}),/Invalid capability approval event/);
   assert.throws(()=>prepareProposal({...event,sender:{login:'attacker'}}),/Invalid capability approval event/);
   assert.throws(()=>prepareProposal({...event,label:{name:'planet:held'}}),/Invalid capability approval event/);
  }finally{if(previousBot===undefined)delete process.env.EXPECTED_BOT;else process.env.EXPECTED_BOT=previousBot;}
+});
+test('approved snapshots recheck the current held label before recording a source receipt',async()=>{
+ const body=issueBody({type:'planeta',alias:'QA',name:'Nexus',description:'Planeta con tres lunas'}),calls=[];
+ const event={action:'labeled',label:{name:'planet:capability-approved'},sender:{login:'triage-app[bot]'},issue:{number:64,state:'open',labels:[{name:'cosmic-object'},{name:'planet:capability-approved'}],body}};
+ const api=async(method,path)=>{
+  calls.push({method,path});
+  if(method==='GET'&&path==='/issues/64')return {number:64,state:'open',labels:[{name:'cosmic-object'},{name:'Planet:Held'}],body};
+  throw Error('Unexpected API request');
+ };
+ await assert.rejects(snapshotSourceIssue(event,api,'triage-app[bot]'),/held/i);
+ assert.deepEqual(calls,[{method:'GET',path:'/issues/64'}]);
+});
+test('held-source retry consumes a mixed-case live capability-approval label',()=>{
+ assert.deepEqual(labelPlan(['cosmic-object','planet:held','Planet:Capability-Approved'],'planet:admission',{allowHeldRetry:true}),
+  {add:'planet:admission',remove:['planet:held','Planet:Capability-Approved']});
 });
 test('labels are a projection, never a way to bypass sequencing',()=>{
  assert.deepEqual(labelPlan(['cosmic-object','planet:admission'],'planet:design'),{add:'planet:design',remove:['planet:admission']});

@@ -30,17 +30,36 @@ export function parseHaikuReceipt(comment) {
   return { pr: Number(pr.slice(1)), headSha: headSha.toLowerCase(), findings, disposition, reviewer: bot };
 }
 
+export function selectHaikuReviewReceipt(comments, pr, headSha) {
+  if (!Array.isArray(comments)) return null;
+  const receipts = comments.map(comment => parseHaikuReceipt({ body: comment.body, login: comment.user?.login }))
+    .filter(receipt => receipt?.pr === pr && receipt.headSha === headSha);
+  if (!receipts.length) return null;
+  const decisions = new Set(receipts.map(receipt => JSON.stringify([receipt.reviewer, receipt.findings, receipt.disposition])));
+  return decisions.size === 1 ? receipts[0] : null;
+}
+
 export function parseRiskDecisionReceipt(comment) {
   if (!validActorComment(comment) || !/^Planet feature risk decision receipt: v1$/m.test(comment.body)) return null;
   const pr = field(comment.body, 'PR', '#[1-9]\\d*');
+  const runId = field(comment.body, 'Run ID', '[1-9]\\d*');
   const headSha = field(comment.body, 'Head SHA', '[0-9a-f]{40,64}');
   const risk = field(comment.body, 'Risk', 'low|medium|high|critical|unknown');
   const recommendation = field(comment.body, 'Human review recommendation', 'required|not-required');
   const count = field(comment.body, 'Haiku findings', '\\d+|unknown');
-  if (!pr || !headSha || !risk || !recommendation || !count) return null;
+  if (!pr || !runId || !headSha || !risk || !recommendation || !count) return null;
   const haikuFindings = count === 'unknown' ? null : Number(count);
   if (haikuFindings !== null && (!Number.isSafeInteger(haikuFindings) || haikuFindings < 0)) return null;
-  return { pr: Number(pr.slice(1)), headSha: headSha.toLowerCase(), risk, recommendation, haikuFindings };
+  return { pr: Number(pr.slice(1)), runId, headSha: headSha.toLowerCase(), risk, recommendation, haikuFindings };
+}
+
+export function selectRiskDecisionReceipt(comments, pr, headSha, runId) {
+  if (!Array.isArray(comments)) return null;
+  const receipts = comments.map(comment => parseRiskDecisionReceipt({ body: comment.body, login: comment.user?.login }))
+    .filter(receipt => receipt?.pr === pr && receipt.headSha === headSha && receipt.runId === String(runId));
+  if (!receipts.length) return null;
+  const decisions = new Set(receipts.map(receipt => JSON.stringify([receipt.risk, receipt.recommendation, receipt.haikuFindings])));
+  return decisions.size === 1 ? receipts[0] : null;
 }
 
 function requiredChecksPassed(protection, checks, statuses) {
@@ -72,25 +91,31 @@ function classifyPaths(files) {
     : ['source-code'];
 }
 
-export function evaluateFeatureRiskGate({ haikuReceipt, riskReceipt, pullRequest, files, repository, branchProtection, checkRuns, statuses = [], reviews }) {
+export function evaluateFeatureRiskGate({ haikuReceipt, riskReceipt, pullRequest, runId, files, repository, branchProtection, checkRuns, statuses = [], reviews }) {
   const sha = pullRequest?.headSha?.toLowerCase();
   const validPr = Number.isSafeInteger(pullRequest?.number) && pullRequest.number > 0 && SHA.test(sha ?? '') &&
     pullRequest.draft !== true && Array.isArray(pullRequest.labels) && pullRequest.labels.includes('agent-proposed');
-  const receiptsMatch = validPr && haikuReceipt?.pr === pullRequest.number && riskReceipt?.pr === pullRequest.number &&
-    haikuReceipt?.headSha === sha && riskReceipt?.headSha === sha && haikuReceipt?.reviewer === bot &&
-    haikuReceipt?.disposition === 'clear' && haikuReceipt.findings === 0 && riskReceipt?.risk === 'low' &&
-    riskReceipt.recommendation === 'not-required' && riskReceipt.haikuFindings === 0;
+  const haikuMatches = validPr && haikuReceipt?.pr === pullRequest.number && haikuReceipt?.headSha === sha &&
+    haikuReceipt?.reviewer === bot && haikuReceipt?.disposition === 'clear' && haikuReceipt.findings === 0;
+  const riskReceiptMatches = validPr && riskReceipt?.pr === pullRequest.number && riskReceipt?.headSha === sha &&
+    riskReceipt?.runId === String(runId);
+  const riskDecisionEscalates = !riskReceiptMatches || riskReceipt.risk !== 'low' || riskReceipt.recommendation !== 'not-required' ||
+    riskReceipt.haikuFindings !== 0 || riskReceipt.haikuFindings !== haikuReceipt?.findings;
   const requiredNames = [...(branchProtection?.required_status_checks?.contexts ?? []), ...(branchProtection?.required_status_checks?.checks ?? []).map(check => check.context)];
   const protectedBranch = Boolean(branchProtection?.required_status_checks && branchProtection?.required_pull_request_reviews && requiredNames.includes(gateCheck));
-  return featureReviewDecision({
+  const decision = featureReviewDecision({
     candidateSha: validPr ? sha : '',
     changedAreas: classifyPaths(files),
-    haikuReview: receiptsMatch ? { headSha: sha, reviewer: bot, findings: [] } : null,
+    haikuReview: haikuMatches ? { headSha: sha, reviewer: bot, findings: [] } : null,
     requiredChecksPassed: protectedBranch && requiredChecksPassed(branchProtection, checkRuns, statuses),
     requiredReviewsPassed: protectedBranch && requiredReviewsPassed(branchProtection, reviews, pullRequest?.author),
     allowAutoMerge: repository?.allow_auto_merge === true,
     protectedBranch
   });
+  if (decision.action === 'request-auto-merge' && riskDecisionEscalates) {
+    return { ...decision, action: 'human-review', reason: riskReceiptMatches ? 'risk_decision_escalation' : 'risk_decision_unavailable' };
+  }
+  return decision;
 }
 
 async function requestJson(url, token, fetchImpl) {
@@ -108,7 +133,7 @@ async function createGateCheck(api, token, sha, decision, fetchImpl) {
       head_sha: sha,
       status: 'completed',
       conclusion: decision.action === 'request-auto-merge' ? 'success' : decision.action === 'human-review' ? 'neutral' : 'failure',
-      output: { title: `${decision.action}: ${decision.risk}`, summary: `Exact-SHA deterministic gate: ${decision.reason}. ${decision.action === 'request-auto-merge' ? 'GitHub auto-merge may proceed under the required protected-branch checks.' : 'Human review remains the route; no auto-merge was requested.'}` }
+      output: { title: `${decision.action}: ${decision.risk}`, summary: `Exact-SHA deterministic gate: ${decision.reason}. ${decision.action === 'request-auto-merge' ? 'GitHub auto-merge may proceed under the required protected-branch checks.' : decision.action === 'resolution-failed' ? 'The workflow run could not be bound to exactly one current same-repository pull request. This check is failed; no PR was approved or merged.' : 'Human review remains the route; no auto-merge was requested.'}` }
     })
   });
   return response.ok;
@@ -166,12 +191,24 @@ export async function runFeatureRiskGate({ env = process.env, event: suppliedEve
   const event = suppliedEvent ?? JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8'));
   const repo = env.GITHUB_REPOSITORY;
   const token = env.GITHUB_TOKEN;
-  const workflowRun = event.workflow_run;
-  const linkedPullRequests = workflowRun?.pull_requests;
-  const issueNumber = linkedPullRequests?.length === 1 ? linkedPullRequests[0].number : null;
-  const upstreamSha = workflowRun?.head_sha?.toLowerCase();
-  if (!repo || !token || workflowRun?.conclusion !== 'success' || !Number.isSafeInteger(issueNumber) || !SHA.test(upstreamSha ?? '')) return { action: 'no-op', reason: 'risk_decision_run_not_bound_to_one_pull_request' };
+  const upstreamRun = event.workflow_run;
+  const issueNumber = Number(env.PLANET_FEATURE_PR_NUMBER);
+  const upstreamSha = upstreamRun?.head_sha?.toLowerCase();
+  const resolvedSha = env.PLANET_FEATURE_HEAD_SHA?.toLowerCase();
+  const runId = String(upstreamRun?.id ?? '');
+  if (!repo || !token || event.repository?.full_name !== repo || upstreamRun?.conclusion !== 'success' ||
+      !SHA.test(upstreamSha ?? '') || !/^[1-9]\d*$/.test(runId) || upstreamRun?.head_repository?.full_name !== repo) {
+    return { action: 'no-op', reason: 'workflow_run_not_trusted_for_pr_resolution' };
+  }
   const api = `https://api.github.com/repos/${repo}`;
+  if (env.PLANET_FEATURE_RESOLUTION_RESULT !== 'success' || !Number.isSafeInteger(issueNumber) || issueNumber <= 0 ||
+      resolvedSha !== upstreamSha || String(env.PLANET_FEATURE_RUN_ID ?? '') !== runId) {
+    const decision = { action: 'resolution-failed', risk: 'unknown', reason: 'workflow_run_pr_resolution_failed' };
+    if (!await createGateCheck(api, token, upstreamSha, decision, fetchImpl)) {
+      return { action: 'hold', risk: 'unknown', reason: 'workflow_run_pr_resolution_failed_and_failure_check_unavailable' };
+    }
+    return decision;
+  }
 
   const [prResult, comments, files, repository, reviews] = await Promise.all([
     requestJson(`${api}/pulls/${issueNumber}`, token, fetchImpl),
@@ -196,18 +233,17 @@ export async function runFeatureRiskGate({ env = process.env, event: suppliedEve
     return unavailableDecision;
   }
   const sha = pr.head?.sha?.toLowerCase();
-  const riskReceipt = comments.map(comment => parseRiskDecisionReceipt({ body: comment.body, login: comment.user?.login }))
-    .filter(receipt => receipt?.pr === issueNumber && receipt.headSha === sha && receipt.headSha === upstreamSha).at(-1) ?? null;
+  const riskReceipt = selectRiskDecisionReceipt(comments, issueNumber, upstreamSha, runId);
   const [protectionResult, checksResult, statusesResult] = await Promise.all([
     requestJson(`${api}/branches/${encodeURIComponent(pr.base?.ref ?? '')}/protection`, token, fetchImpl),
     SHA.test(sha ?? '') ? requestJson(`${api}/commits/${sha}/check-runs`, token, fetchImpl) : Promise.resolve({ data: null }),
     SHA.test(sha ?? '') ? requestJson(`${api}/commits/${sha}/statuses`, token, fetchImpl) : Promise.resolve({ data: null })
   ]);
-  const haikuReceipt = comments.map(comment => parseHaikuReceipt({ body: comment.body, login: comment.user?.login }))
-    .filter(receipt => receipt?.pr === issueNumber && receipt.headSha === sha && receipt.headSha === upstreamSha).at(-1) ?? null;
+  const haikuReceipt = selectHaikuReviewReceipt(comments, issueNumber, sha);
   const decision = evaluateFeatureRiskGate({
     haikuReceipt,
     riskReceipt,
+    runId,
     pullRequest: { number: pr.number, headSha: sha, author: pr.user?.login, baseBranch: pr.base?.ref, draft: pr.draft, labels: (pr.labels ?? []).map(label => label.name) },
     files,
     repository,
