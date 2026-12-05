@@ -77,7 +77,6 @@ test('risk gate runs after the GH AW risk-decision workflow and does not use pul
   assert.match(workflow, /needs: \[agent, safe_outputs, resolve-pr\]/);
   assert.match(workflow, /pull-requests: write/);
   assert.match(workflow, /checks: write/);
-  assert.match(workflow, /checks: write/);
   assert.match(workflow, /statuses: read/);
   assert.doesNotMatch(workflow, /pull_request_target|contents: write/);
   assert.match(workflow, /risk-gate\.mjs/);

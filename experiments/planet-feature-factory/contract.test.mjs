@@ -102,8 +102,10 @@ test('feature risk decision workflow consumes the Haiku event and only emits an 
   assert.match(haiku, /Feature Haiku review receipt: v1/);
   assert.match(haiku, /Findings: <non-negative integer, or unknown>/);
   assert.match(haiku, /method: get_files/);
-  assert.match(haiku, /perPage: 1/);
-  assert.match(haiku, /page: [nN]/);
+  assert.match(haiku, /perPage: 4/);
+  assert.match(haiku, /incrementing `page` by one until a page returns no files/);
+  assert.match(haiku, /reduce `perPage` down to 1/);
+  assert.match(haiku, /restart pagination from page 1 using that same smaller `perPage`/);
   assert.match(haiku, /Do not call `get_diff`/);
 });
 
