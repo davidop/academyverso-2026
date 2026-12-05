@@ -327,13 +327,15 @@ test('shared coordinator retains pending arrivals and delegates OIDC only to req
  assert.equal((source.match(/id-token: write/g)||[]).length,2);
 });
 
-test('public intake admits all repository roles while retaining the four form fields and atomic label',()=>{
+test('public intake admits repository roles and binds issue-only safe outputs to the scoped Actions token',()=>{
  const intake=readFileSync(new URL('../../.github/workflows/planet-feature-request-factory.md',import.meta.url),'utf8');
  const form=readFileSync(new URL('../../.github/ISSUE_TEMPLATE/crear-objeto.yml',import.meta.url),'utf8');
  assert.match(intake,/roles: \[admin, maintainer, write, triage, read\]/);
  assert.match(form,/^labels: \[cosmic-object\]$/m);
  for(const field of ['Tipo de objeto','Alias del explorador','Nombre del objeto','Descripción creativa'])assert.ok(intake.includes("contains(github.event.issue.body, '### "+field+"')"));
- assert.match(intake,/github-app:/);
+ assert.match(intake,/github-token: \$\{\{ secrets\.GITHUB_TOKEN \}\}/);
+ assert.doesNotMatch(intake,/github-app:/);
+ assert.match(intake,/pull-requests: false/);
  assert.match(intake,/allowed: \[planet:capability-approved, planet:held\]/);
 });
 
