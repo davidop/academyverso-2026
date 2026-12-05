@@ -6,6 +6,7 @@ import { featureReviewDecision } from './contract.mjs';
 
 const SHA = /^[0-9a-f]{40,64}$/i;
 const bot = 'github-actions[bot]';
+const trustedAutomationActors = new Set([bot, 'github-actions']);
 const gateCheck = 'Planet Feature Risk Gate';
 
 function field(body, name, pattern) {
@@ -14,7 +15,7 @@ function field(body, name, pattern) {
 }
 
 function validActorComment({ body, login }) {
-  return typeof body === 'string' && login === bot;
+  return typeof body === 'string' && trustedAutomationActors.has(login);
 }
 
 export function parseHaikuReceipt(comment) {
@@ -33,14 +34,15 @@ export function parseHaikuReceipt(comment) {
 export function parseRiskDecisionReceipt(comment) {
   if (!validActorComment(comment) || !/^Planet feature risk decision receipt: v1$/m.test(comment.body)) return null;
   const pr = field(comment.body, 'PR', '#[1-9]\\d*');
+  const runId = field(comment.body, 'Run ID', '[1-9]\\d*');
   const headSha = field(comment.body, 'Head SHA', '[0-9a-f]{40,64}');
   const risk = field(comment.body, 'Risk', 'low|medium|high|critical|unknown');
   const recommendation = field(comment.body, 'Human review recommendation', 'required|not-required');
   const count = field(comment.body, 'Haiku findings', '\\d+|unknown');
-  if (!pr || !headSha || !risk || !recommendation || !count) return null;
+  if (!pr || !runId || !headSha || !risk || !recommendation || !count) return null;
   const haikuFindings = count === 'unknown' ? null : Number(count);
   if (haikuFindings !== null && (!Number.isSafeInteger(haikuFindings) || haikuFindings < 0)) return null;
-  return { pr: Number(pr.slice(1)), headSha: headSha.toLowerCase(), risk, recommendation, haikuFindings };
+  return { pr: Number(pr.slice(1)), runId, headSha: headSha.toLowerCase(), risk, recommendation, haikuFindings };
 }
 
 function requiredChecksPassed(protection, checks, statuses) {
@@ -72,12 +74,12 @@ function classifyPaths(files) {
     : ['source-code'];
 }
 
-export function evaluateFeatureRiskGate({ haikuReceipt, riskReceipt, pullRequest, files, repository, branchProtection, checkRuns, statuses = [], reviews }) {
+export function evaluateFeatureRiskGate({ haikuReceipt, riskReceipt, pullRequest, runId, files, repository, branchProtection, checkRuns, statuses = [], reviews }) {
   const sha = pullRequest?.headSha?.toLowerCase();
   const validPr = Number.isSafeInteger(pullRequest?.number) && pullRequest.number > 0 && SHA.test(sha ?? '') &&
     pullRequest.draft !== true && Array.isArray(pullRequest.labels) && pullRequest.labels.includes('agent-proposed');
   const receiptsMatch = validPr && haikuReceipt?.pr === pullRequest.number && riskReceipt?.pr === pullRequest.number &&
-    haikuReceipt?.headSha === sha && riskReceipt?.headSha === sha && haikuReceipt?.reviewer === bot &&
+    haikuReceipt?.headSha === sha && riskReceipt?.headSha === sha && riskReceipt?.runId === String(runId) && haikuReceipt?.reviewer === bot &&
     haikuReceipt?.disposition === 'clear' && haikuReceipt.findings === 0 && riskReceipt?.risk === 'low' &&
     riskReceipt.recommendation === 'not-required' && riskReceipt.haikuFindings === 0;
   const requiredNames = [...(branchProtection?.required_status_checks?.contexts ?? []), ...(branchProtection?.required_status_checks?.checks ?? []).map(check => check.context)];
@@ -166,11 +168,15 @@ export async function runFeatureRiskGate({ env = process.env, event: suppliedEve
   const event = suppliedEvent ?? JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8'));
   const repo = env.GITHUB_REPOSITORY;
   const token = env.GITHUB_TOKEN;
-  const workflowRun = event.workflow_run;
-  const linkedPullRequests = workflowRun?.pull_requests;
-  const issueNumber = linkedPullRequests?.length === 1 ? linkedPullRequests[0].number : null;
-  const upstreamSha = workflowRun?.head_sha?.toLowerCase();
-  if (!repo || !token || workflowRun?.conclusion !== 'success' || !Number.isSafeInteger(issueNumber) || !SHA.test(upstreamSha ?? '')) return { action: 'no-op', reason: 'risk_decision_run_not_bound_to_one_pull_request' };
+  const upstreamRun = event.workflow_run;
+  const issueNumber = Number(env.PLANET_FEATURE_PR_NUMBER);
+  const upstreamSha = upstreamRun?.head_sha?.toLowerCase();
+  const resolvedSha = env.PLANET_FEATURE_HEAD_SHA?.toLowerCase();
+  const runId = String(upstreamRun?.id ?? '');
+  if (!repo || !token || event.repository?.full_name !== repo || upstreamRun?.conclusion !== 'success' ||
+      !Number.isSafeInteger(issueNumber) || issueNumber <= 0 || !SHA.test(upstreamSha ?? '') ||
+      resolvedSha !== upstreamSha || String(env.PLANET_FEATURE_RUN_ID ?? '') !== runId || !/^[1-9]\d*$/.test(runId) ||
+      upstreamRun?.head_repository?.full_name !== repo) return { action: 'no-op', reason: 'workflow_run_not_bound_to_validated_same_repository_pr' };
   const api = `https://api.github.com/repos/${repo}`;
 
   const [prResult, comments, files, repository, reviews] = await Promise.all([
@@ -196,18 +202,20 @@ export async function runFeatureRiskGate({ env = process.env, event: suppliedEve
     return unavailableDecision;
   }
   const sha = pr.head?.sha?.toLowerCase();
-  const riskReceipt = comments.map(comment => parseRiskDecisionReceipt({ body: comment.body, login: comment.user?.login }))
-    .filter(receipt => receipt?.pr === issueNumber && receipt.headSha === sha && receipt.headSha === upstreamSha).at(-1) ?? null;
+  const riskReceipts = comments.map(comment => parseRiskDecisionReceipt({ body: comment.body, login: comment.user?.login }))
+    .filter(receipt => receipt?.pr === issueNumber && receipt.headSha === upstreamSha && receipt.runId === runId);
+  const riskReceipt = riskReceipts.length === 1 ? riskReceipts[0] : null;
   const [protectionResult, checksResult, statusesResult] = await Promise.all([
     requestJson(`${api}/branches/${encodeURIComponent(pr.base?.ref ?? '')}/protection`, token, fetchImpl),
     SHA.test(sha ?? '') ? requestJson(`${api}/commits/${sha}/check-runs`, token, fetchImpl) : Promise.resolve({ data: null }),
     SHA.test(sha ?? '') ? requestJson(`${api}/commits/${sha}/statuses`, token, fetchImpl) : Promise.resolve({ data: null })
   ]);
   const haikuReceipt = comments.map(comment => parseHaikuReceipt({ body: comment.body, login: comment.user?.login }))
-    .filter(receipt => receipt?.pr === issueNumber && receipt.headSha === sha && receipt.headSha === upstreamSha).at(-1) ?? null;
+    .filter(receipt => receipt?.pr === issueNumber && receipt.headSha === sha).at(-1) ?? null;
   const decision = evaluateFeatureRiskGate({
     haikuReceipt,
     riskReceipt,
+    runId,
     pullRequest: { number: pr.number, headSha: sha, author: pr.user?.login, baseBranch: pr.base?.ref, draft: pr.draft, labels: (pr.labels ?? []).map(label => label.name) },
     files,
     repository,

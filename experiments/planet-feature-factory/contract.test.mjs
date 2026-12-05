@@ -89,7 +89,8 @@ test('feature risk decision workflow consumes the Haiku event and only emits an 
   assert.match(workflow, /workflow_run:/);
   assert.ok(haikuWorkflowName);
   assert.match(workflow, new RegExp(`workflows: \\["${haikuWorkflowName}"\\]`));
-  assert.match(workflow, /branches: \['planet-feature\/\*\*', 'codex\/\*\*'\]/);
+  assert.match(workflow, /'codex\/\*\*'/);
+  assert.match(workflow, /'copilot\/\*\*'/);
   assert.match(workflow, /Feature Haiku review receipt: v1/);
   assert.match(workflow, /copilot\/gpt-6-luna/);
   assert.match(workflow, /pull-requests: read/);
@@ -120,7 +121,7 @@ test('owned workflow prompts and safe-output contracts keep every agent advisory
   const triage = read('../../.github/workflows/planet-feature-triage.md');
   const implement = read('../../.github/workflows/planet-feature-implementation.md');
   const review = read('../../.github/workflows/planet-feature-haiku-review.md');
-  const merge = read('../../.github/workflows/planet-feature-risk-gate.yml');
+  const merge = read('../../.github/workflows/planet-feature-risk-decision.md');
   const riskGate = read('./risk-gate.mjs');
   const coordinator = read('../../.github/workflows/planet-factory-c.yml');
   assert.match(request, /safe-outputs:/);
@@ -142,6 +143,9 @@ test('owned workflow prompts and safe-output contracts keep every agent advisory
   assert.match(review, /advisory/i);
   assert.doesNotMatch(review, /submit-pull-request-review:/);
   assert.match(merge, /workflow_run:/);
+  assert.match(merge, /resolve-workflow-run-pr\.mjs/);
+  assert.match(merge, /needs: \[agent, safe_outputs, resolve-pr\]/);
+  assert.match(merge, /target: "\$\{\{ needs\.resolve-pr\.outputs\.pr_number \}\}"/);
   assert.match(riskGate, /unclassified/i);
   assert.match(riskGate, /allow_auto_merge/);
   assert.match(merge, /pull-requests:\s*write/);
@@ -152,4 +156,16 @@ test('owned workflow prompts and safe-output contracts keep every agent advisory
   assert.match(coordinator, /github\.event\.sender\.login == vars\.ACADEMYVERSO_TRIAGE_BOT/);
   assert.doesNotMatch(coordinator, /github\.event\.action == 'opened'/);
   assert.match(coordinator, /replay_admitted/);
+});
+
+test('Planet C CI runs the feature-factory contract suite', () => {
+  const audit = readFileSync(new URL('../../.github/workflows/planet-c-validate.yml', import.meta.url), 'utf8');
+  assert.match(audit, /node --test experiments\/planet-feature-factory\/contract\.test\.mjs experiments\/planet-feature-factory\/risk-gate\.test\.mjs experiments\/planet-feature-factory\/resolve-workflow-run-pr\.test\.mjs/);
+});
+
+test('workflow-run risk routing includes the feature implementation branch namespace', () => {
+  const implementation = readFileSync(new URL('../../.github/workflows/planet-feature-implementation.md', import.meta.url), 'utf8');
+  const riskDecision = readFileSync(new URL('../../.github/workflows/planet-feature-risk-decision.md', import.meta.url), 'utf8');
+  assert.match(implementation, /branch-prefix: planet-feature\//);
+  assert.match(riskDecision, /- 'planet-feature\/\*\*'/);
 });

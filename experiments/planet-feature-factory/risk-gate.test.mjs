@@ -5,13 +5,14 @@ import { evaluateFeatureRiskGate, parseHaikuReceipt, parseRiskDecisionReceipt, r
 
 const sha = '0123456789abcdef0123456789abcdef01234567';
 const haikuBody = `Feature Haiku review receipt: v1\nPR: #17\nHead SHA: ${sha}\nFindings: 0\nDisposition: clear`;
-const decisionBody = `Planet feature risk decision receipt: v1\nPR: #17\nHead SHA: ${sha}\nRisk: low\nHuman review recommendation: not-required\nHaiku findings: 0\nBasis: documentation-only change with no findings`;
+const decisionBody = `Planet feature risk decision receipt: v1\nPR: #17\nRun ID: 987654\nHead SHA: ${sha}\nRisk: low\nHuman review recommendation: not-required\nHaiku findings: 0\nBasis: documentation-only change with no findings`;
 
 function safeEvidence(overrides = {}) {
   return {
     haikuReceipt: parseHaikuReceipt({ body: haikuBody, login: 'github-actions[bot]' }),
     riskReceipt: parseRiskDecisionReceipt({ body: decisionBody, login: 'github-actions[bot]' }),
     pullRequest: { number: 17, headSha: sha, author: 'submitter', baseBranch: 'main', draft: false, labels: ['agent-proposed'] },
+    runId: '987654',
     files: [{ filename: 'docs/planet-factory.md', status: 'modified' }],
     repository: { allow_auto_merge: true },
     branchProtection: { required_status_checks: { contexts: ['ci', 'Planet Feature Risk Gate'] }, required_pull_request_reviews: { required_approving_review_count: 1 } },
@@ -23,8 +24,11 @@ function safeEvidence(overrides = {}) {
 
 test('parses only complete bot-authored, versioned receipts', () => {
   assert.equal(parseHaikuReceipt({ body: haikuBody, login: 'github-actions[bot]' }).findings, 0);
+  assert.equal(parseHaikuReceipt({ body: haikuBody, login: 'github-actions' }).findings, 0);
   assert.equal(parseRiskDecisionReceipt({ body: decisionBody, login: 'github-actions[bot]' }).recommendation, 'not-required');
+  assert.equal(parseRiskDecisionReceipt({ body: decisionBody, login: 'github-actions' }).recommendation, 'not-required');
   assert.equal(parseRiskDecisionReceipt({ body: decisionBody, login: 'human' }), null);
+  assert.equal(parseRiskDecisionReceipt({ body: decisionBody.replace('Run ID: 987654\n', ''), login: 'github-actions[bot]' }), null);
   assert.equal(parseHaikuReceipt({ body: haikuBody.replace('Findings: 0', 'Findings: unknown').replace('Disposition: clear', 'Disposition: unbound'), login: 'github-actions[bot]' }).findings, null);
 });
 
@@ -34,6 +38,7 @@ test('permits auto-merge only for exact-SHA, zero-finding docs changes with veri
 
 test('routes stale, risky, unprotected, unconfigured, or incomplete evidence to human review', () => {
   const safe = safeEvidence();
+  assert.equal(evaluateFeatureRiskGate({ ...safe, runId: '987655' }).action, 'human-review');
   assert.equal(evaluateFeatureRiskGate({ ...safe, riskReceipt: parseRiskDecisionReceipt({ body: decisionBody.replace(sha, 'f'.repeat(40)), login: 'github-actions[bot]' }) }).action, 'human-review');
   assert.equal(evaluateFeatureRiskGate({ ...safe, files: [{ filename: '.github/workflows/release.yml' }] }).action, 'human-review');
   assert.equal(evaluateFeatureRiskGate({ ...safe, branchProtection: null }).action, 'human-review');
@@ -46,21 +51,30 @@ test('routes stale, risky, unprotected, unconfigured, or incomplete evidence to 
 });
 
 test('risk gate runs after the GH AW risk-decision workflow and does not use pull_request_target', () => {
-  const workflow = readFileSync(new URL('../../.github/workflows/planet-feature-risk-gate.yml', import.meta.url), 'utf8');
-  const riskDecisionLock = readFileSync(new URL('../../.github/workflows/planet-feature-risk-decision.lock.yml', import.meta.url), 'utf8');
-  const riskDecisionName = riskDecisionLock.match(/^name: ["']?(.+?)["']?\s*$/m)?.[1];
+  const workflow = readFileSync(new URL('../../.github/workflows/planet-feature-risk-decision.md', import.meta.url), 'utf8');
   assert.match(workflow, /workflow_run:/);
-  assert.ok(riskDecisionName);
-  assert.match(workflow, new RegExp(`workflows: \\["${riskDecisionName}"\\]`));
-  assert.match(workflow, /branches: \['planet-feature\/\*\*', 'codex\/\*\*'\]/);
-  assert.match(workflow, /workflow_run\.conclusion == 'success'/);
+  assert.match(workflow, /resolve-pr:/);
+  assert.match(workflow, /needs\.resolve-pr\.outputs\.pr_number/);
+  assert.match(workflow, /safe-outputs:\s+needs: \[resolve-pr\]/);
+  assert.match(workflow, /fail-closed-risk:/);
+  assert.match(workflow, /needs: \[agent, safe_outputs, resolve-pr\]/);
   assert.match(workflow, /pull-requests: write/);
   assert.match(workflow, /checks: write/);
   assert.match(workflow, /checks: write/);
   assert.match(workflow, /statuses: read/);
-  assert.match(workflow, /id-token: none/);
-  assert.doesNotMatch(workflow, /pull_request_target|administration: write|contents: write/);
+  assert.doesNotMatch(workflow, /pull_request_target|contents: write/);
   assert.match(workflow, /risk-gate\.mjs/);
+  assert.match(workflow, /resolve-workflow-run-pr\.mjs/);
+  assert.doesNotMatch(workflow, /issue_comment:/);
+});
+
+test('advisory workflow resolves its PR from the exact workflow-run head before agent and comment output', () => {
+  const workflow = readFileSync(new URL('../../.github/workflows/planet-feature-risk-decision.md', import.meta.url), 'utf8');
+  assert.match(workflow, /resolve-workflow-run-pr\.mjs/);
+  assert.match(workflow, /needs\.resolve-pr\.outputs\.head_sha/);
+  assert.match(workflow, /target: "\$\{\{ needs\.resolve-pr\.outputs\.pr_number \}\}"/);
+  assert.match(workflow, /workflow_run\.conclusion == 'success'/);
+  assert.doesNotMatch(workflow, /workflow_run\.pull_requests\[0\]/);
 });
 
 test('revokes an earlier auto-merge request before publishing a human-review result for a riskier head', async () => {
@@ -78,6 +92,7 @@ test('revokes an earlier auto-merge request before publishing a human-review res
       if (request.query.startsWith('query')) return new Response(JSON.stringify({ data: { node: { autoMergeRequest: { enabledAt: '2026-12-01T10:00:00Z' } } } }), { status: 200 });
       return new Response(JSON.stringify({ data: { disablePullRequestAutoMerge: { pullRequest: { number: 17 } } } }), { status: 200 });
     }
+    if (path.endsWith(`/commits/${sha}/pulls?per_page=100&page=1`)) return new Response(JSON.stringify([{ number: 17, state: 'open', head: { sha, repo: { full_name: 'davidop/academyverso-2026' } }, base: { repo: { full_name: 'davidop/academyverso-2026' } } }]), { status: 200 });
     if (path.endsWith('/pulls/17')) return new Response(JSON.stringify(pullRequest), { status: 200 });
     if (path.includes('/issues/17/comments?')) return new Response(JSON.stringify(comments), { status: 200 });
     if (path.includes('/pulls/17/files?')) return new Response(JSON.stringify([{ filename: 'src/unsafe.js', status: 'modified' }]), { status: 200 });
@@ -91,8 +106,8 @@ test('revokes an earlier auto-merge request before publishing a human-review res
   };
   let mergeCalled = false;
   const result = await runFeatureRiskGate({
-    env: { GITHUB_REPOSITORY: 'davidop/academyverso-2026', GITHUB_TOKEN: 'test-token' },
-    event: { workflow_run: { conclusion: 'success', head_sha: sha, pull_requests: [{ number: 17 }] } },
+    env: { GITHUB_REPOSITORY: 'davidop/academyverso-2026', GITHUB_TOKEN: 'test-token', PLANET_FEATURE_PR_NUMBER: '17', PLANET_FEATURE_HEAD_SHA: sha, PLANET_FEATURE_RUN_ID: '987654' },
+    event: { repository: { full_name: 'davidop/academyverso-2026' }, workflow_run: { id: 987654, conclusion: 'success', head_sha: sha, head_repository: { full_name: 'davidop/academyverso-2026' } } },
     fetchImpl: fakeFetch,
     runGh: () => { mergeCalled = true; return { status: 0 }; }
   });
@@ -101,6 +116,29 @@ test('revokes an earlier auto-merge request before publishing a human-review res
   assert.ok(calls.some(call => call.path === 'https://api.github.com/graphql' && JSON.parse(call.options.body).query.startsWith('mutation')));
   assert.equal(JSON.parse(createdCheck.options.body).conclusion, 'neutral');
   assert.equal(mergeCalled, false);
+});
+
+test('requires a valid PR output and successful exact-head upstream workflow run', async () => {
+  for (const { event, prNumber, headSha, runId } of [
+    { event: { workflow_run: { conclusion: 'success', head_sha: sha, pull_requests: [] } }, prNumber: '' },
+    { event: { workflow_run: { conclusion: 'failure', head_sha: sha, pull_requests: [{ number: 17 }] } }, prNumber: '17' },
+    { event: { workflow_run: { conclusion: 'success', head_sha: 'not-a-sha', pull_requests: [{ number: 17 }] } }, prNumber: '17' },
+    { event: { workflow_run: { conclusion: 'success', head_sha: sha, pull_requests: [] } }, prNumber: '17', headSha: 'f'.repeat(40) },
+    { event: { workflow_run: { conclusion: 'success', head_sha: sha, pull_requests: [] } }, prNumber: '17', headSha: sha, runId: '987655' }
+  ]) {
+    const calls = [];
+    const result = await runFeatureRiskGate({
+      env: { GITHUB_REPOSITORY: 'davidop/academyverso-2026', GITHUB_TOKEN: 'test-token', PLANET_FEATURE_PR_NUMBER: prNumber, PLANET_FEATURE_HEAD_SHA: headSha ?? sha, PLANET_FEATURE_RUN_ID: runId ?? '987654' },
+      event: { repository: { full_name: 'davidop/academyverso-2026' }, ...event, workflow_run: { ...event.workflow_run, id: 987654, head_repository: { full_name: 'davidop/academyverso-2026' } } },
+      fetchImpl: async (url) => {
+        calls.push(String(url));
+        throw new Error(`Unexpected API request: ${url}`);
+      },
+      runGh: () => { throw new Error('Must not request auto-merge for an unresolved or unsuccessful run'); }
+    });
+    assert.equal(result.action, 'no-op');
+    assert.deepEqual(calls, []);
+  }
 });
 
 test('revokes prior auto-merge when GitHub evidence is incomplete and blocks the gate if revocation fails', async () => {
@@ -123,8 +161,8 @@ test('revokes prior auto-merge when GitHub evidence is incomplete and blocks the
     throw new Error(`Unexpected API request: ${path}`);
   };
   const result = await runFeatureRiskGate({
-    env: { GITHUB_REPOSITORY: 'davidop/academyverso-2026', GITHUB_TOKEN: 'test-token' },
-    event: { workflow_run: { conclusion: 'success', head_sha: sha, pull_requests: [{ number: 17 }] } },
+    env: { GITHUB_REPOSITORY: 'davidop/academyverso-2026', GITHUB_TOKEN: 'test-token', PLANET_FEATURE_PR_NUMBER: '17', PLANET_FEATURE_HEAD_SHA: sha, PLANET_FEATURE_RUN_ID: '987654' },
+    event: { repository: { full_name: 'davidop/academyverso-2026' }, workflow_run: { id: 987654, conclusion: 'success', head_sha: sha, head_repository: { full_name: 'davidop/academyverso-2026' } } },
     fetchImpl: fakeFetch,
     runGh: () => ({ status: 0 })
   });
