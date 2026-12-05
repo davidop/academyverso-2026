@@ -211,3 +211,8 @@ The live Playwright smoke then passed for issues #130, #131, and #133. Each issu
 Run `47487419430` was not a feature-factory simulation: it dispatched the separate generic Planet Factory C `fixture=unsupported` path using the Cronos QA / mechanical-serpent fixture. Its construct agent did not produce `planet-output/spec.json`, so the fixed-artifact validation failed and `gate-spec`, review, and publish were skipped. No publication occurred. Treat this as a failed generic fixture run, not evidence that the feature-oriented triage failed or that feature implementation passed. #154 still has four explicit human scope/schema decisions and #155 asks whether to narrow to a static black-hole scene; neither is approved for implementation. PR #153 remains Draft with David requested.
 
 Risk: none (documentation-only evidence update; no executable code, workflow, permission, or deployment behavior changed).
+
+### L33 — Re-run decision-routing contracts at the current PR head
+At PR code revision `c525b243e6e2ca52259674cc5bd74739a806bb60`, ran `node --test experiments/planet-factory-c/*.test.mjs experiments/planet-feature-factory/*.test.mjs`: **90/90 passed**. The combined suite covers deterministic holding of unsupported #120/#124 semantics, feature-intake/triage contracts, exact-SHA Haiku/risk evidence, and fail-closed routing. This is local contract evidence; it does not substitute for the skipped hosted GH AW review stages or production replay. No source code changed in this validation step.
+
+Risk: none (documentation-only test evidence; executable workflow and gate behavior unchanged).
