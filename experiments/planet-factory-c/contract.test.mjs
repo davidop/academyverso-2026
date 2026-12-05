@@ -97,6 +97,10 @@ test('approved snapshots recheck the current held label before recording a sourc
  await assert.rejects(snapshotSourceIssue(event,api,'triage-app[bot]'),/held/i);
  assert.deepEqual(calls,[{method:'GET',path:'/issues/64'}]);
 });
+test('held-source retry consumes a mixed-case live capability-approval label',()=>{
+ assert.deepEqual(labelPlan(['cosmic-object','planet:held','Planet:Capability-Approved'],'planet:admission',{allowHeldRetry:true}),
+  {add:'planet:admission',remove:['planet:held','Planet:Capability-Approved']});
+});
 test('labels are a projection, never a way to bypass sequencing',()=>{
  assert.deepEqual(labelPlan(['cosmic-object','planet:admission'],'planet:design'),{add:'planet:design',remove:['planet:admission']});
  assert.throws(()=>labelPlan(['planet:design'],'planet:ready'));

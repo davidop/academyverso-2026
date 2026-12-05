@@ -109,7 +109,7 @@ async function createGateCheck(api, token, sha, decision, fetchImpl) {
       head_sha: sha,
       status: 'completed',
       conclusion: decision.action === 'request-auto-merge' ? 'success' : decision.action === 'human-review' ? 'neutral' : 'failure',
-      output: { title: `${decision.action}: ${decision.risk}`, summary: `Exact-SHA deterministic gate: ${decision.reason}. ${decision.action === 'request-auto-merge' ? 'GitHub auto-merge may proceed under the required protected-branch checks.' : 'Human review remains the route; no auto-merge was requested.'}` }
+      output: { title: `${decision.action}: ${decision.risk}`, summary: `Exact-SHA deterministic gate: ${decision.reason}. ${decision.action === 'request-auto-merge' ? 'GitHub auto-merge may proceed under the required protected-branch checks.' : decision.action === 'resolution-failed' ? 'The workflow run could not be bound to exactly one current same-repository pull request. This check is failed; no PR was approved or merged.' : 'Human review remains the route; no auto-merge was requested.'}` }
     })
   });
   return response.ok;
@@ -173,10 +173,18 @@ export async function runFeatureRiskGate({ env = process.env, event: suppliedEve
   const resolvedSha = env.PLANET_FEATURE_HEAD_SHA?.toLowerCase();
   const runId = String(upstreamRun?.id ?? '');
   if (!repo || !token || event.repository?.full_name !== repo || upstreamRun?.conclusion !== 'success' ||
-      !Number.isSafeInteger(issueNumber) || issueNumber <= 0 || !SHA.test(upstreamSha ?? '') ||
-      resolvedSha !== upstreamSha || String(env.PLANET_FEATURE_RUN_ID ?? '') !== runId || !/^[1-9]\d*$/.test(runId) ||
-      upstreamRun?.head_repository?.full_name !== repo) return { action: 'no-op', reason: 'workflow_run_not_bound_to_validated_same_repository_pr' };
+      !SHA.test(upstreamSha ?? '') || !/^[1-9]\d*$/.test(runId) || upstreamRun?.head_repository?.full_name !== repo) {
+    return { action: 'no-op', reason: 'workflow_run_not_trusted_for_pr_resolution' };
+  }
   const api = `https://api.github.com/repos/${repo}`;
+  if (env.PLANET_FEATURE_RESOLUTION_RESULT !== 'success' || !Number.isSafeInteger(issueNumber) || issueNumber <= 0 ||
+      resolvedSha !== upstreamSha || String(env.PLANET_FEATURE_RUN_ID ?? '') !== runId) {
+    const decision = { action: 'resolution-failed', risk: 'unknown', reason: 'workflow_run_pr_resolution_failed' };
+    if (!await createGateCheck(api, token, upstreamSha, decision, fetchImpl)) {
+      return { action: 'hold', risk: 'unknown', reason: 'workflow_run_pr_resolution_failed_and_failure_check_unavailable' };
+    }
+    return decision;
+  }
 
   const [prResult, comments, files, repository, reviews] = await Promise.all([
     requestJson(`${api}/pulls/${issueNumber}`, token, fetchImpl),

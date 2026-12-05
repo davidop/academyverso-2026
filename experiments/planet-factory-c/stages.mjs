@@ -20,7 +20,8 @@ export function labelPlan(labels,target,{allowHeldRetry=false,allowDeploymentRep
  if(current.length>1)throw Error('Ambiguous stage; manual reconciliation required');
  const from=current[0];
  if(from===target)return {add:null,remove:[]};
- const consumedApproval=target==='planet:admission'&&labels.includes('planet:capability-approved')?['planet:capability-approved']:[];
+ const approvalLabel=labels.find(label=>typeof label==='string'&&label.toLowerCase()==='planet:capability-approved');
+ const consumedApproval=target==='planet:admission'&&approvalLabel?[approvalLabel]:[];
  if((allowHeldRetry||allowDeploymentReplay)&&from==='planet:held'&&target==='planet:admission')return {add:target,remove:[from,...consumedApproval]};
  // Si la admisión falla antes de poner su etiqueta, el estado terminal debe poder aplicarse igualmente.
  if(!from&&(target==='planet:held'||target==='planet:rejected'))return {add:target,remove:[]};

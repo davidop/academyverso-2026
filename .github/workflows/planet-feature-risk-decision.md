@@ -53,7 +53,7 @@ jobs:
   fail-closed-risk:
     needs: [agent, safe_outputs, resolve-pr]
     detection-gate: status-only
-    if: always() && needs.resolve-pr.result == 'success'
+    if: always()
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -71,6 +71,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
+          PLANET_FEATURE_RESOLUTION_RESULT: ${{ needs.resolve-pr.result }}
           PLANET_FEATURE_PR_NUMBER: ${{ needs.resolve-pr.outputs.pr_number }}
           PLANET_FEATURE_HEAD_SHA: ${{ needs.resolve-pr.outputs.head_sha }}
           PLANET_FEATURE_RUN_ID: ${{ needs.resolve-pr.outputs.run_id }}

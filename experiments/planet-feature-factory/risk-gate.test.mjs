@@ -106,7 +106,7 @@ test('revokes an earlier auto-merge request before publishing a human-review res
   };
   let mergeCalled = false;
   const result = await runFeatureRiskGate({
-    env: { GITHUB_REPOSITORY: 'davidop/academyverso-2026', GITHUB_TOKEN: 'test-token', PLANET_FEATURE_PR_NUMBER: '17', PLANET_FEATURE_HEAD_SHA: sha, PLANET_FEATURE_RUN_ID: '987654' },
+    env: { GITHUB_REPOSITORY: 'davidop/academyverso-2026', GITHUB_TOKEN: 'test-token', PLANET_FEATURE_RESOLUTION_RESULT: 'success', PLANET_FEATURE_PR_NUMBER: '17', PLANET_FEATURE_HEAD_SHA: sha, PLANET_FEATURE_RUN_ID: '987654' },
     event: { repository: { full_name: 'davidop/academyverso-2026' }, workflow_run: { id: 987654, conclusion: 'success', head_sha: sha, head_repository: { full_name: 'davidop/academyverso-2026' } } },
     fetchImpl: fakeFetch,
     runGh: () => { mergeCalled = true; return { status: 0 }; }
@@ -118,27 +118,55 @@ test('revokes an earlier auto-merge request before publishing a human-review res
   assert.equal(mergeCalled, false);
 });
 
-test('requires a valid PR output and successful exact-head upstream workflow run', async () => {
-  for (const { event, prNumber, headSha, runId } of [
-    { event: { workflow_run: { conclusion: 'success', head_sha: sha, pull_requests: [] } }, prNumber: '' },
-    { event: { workflow_run: { conclusion: 'failure', head_sha: sha, pull_requests: [{ number: 17 }] } }, prNumber: '17' },
-    { event: { workflow_run: { conclusion: 'success', head_sha: 'not-a-sha', pull_requests: [{ number: 17 }] } }, prNumber: '17' },
-    { event: { workflow_run: { conclusion: 'success', head_sha: sha, pull_requests: [] } }, prNumber: '17', headSha: 'f'.repeat(40) },
-    { event: { workflow_run: { conclusion: 'success', head_sha: sha, pull_requests: [] } }, prNumber: '17', headSha: sha, runId: '987655' }
+test('rejects untrusted workflow runs and publishes failure for unresolved trusted runs', async () => {
+  for (const { event, prNumber, headSha, runId, resolutionResult, expected } of [
+    { event: { workflow_run: { conclusion: 'success', head_sha: sha, pull_requests: [] } }, prNumber: '', expected: 'resolution-failed' },
+    { event: { workflow_run: { conclusion: 'failure', head_sha: sha, pull_requests: [{ number: 17 }] } }, prNumber: '17', expected: 'no-op' },
+    { event: { workflow_run: { conclusion: 'success', head_sha: 'not-a-sha', pull_requests: [{ number: 17 }] } }, prNumber: '17', expected: 'no-op' },
+    { event: { workflow_run: { conclusion: 'success', head_sha: sha, pull_requests: [] } }, prNumber: '17', headSha: 'f'.repeat(40), resolutionResult: 'success', expected: 'resolution-failed' },
+    { event: { workflow_run: { conclusion: 'success', head_sha: sha, pull_requests: [] } }, prNumber: '17', headSha: sha, runId: '987655', resolutionResult: 'success', expected: 'resolution-failed' }
   ]) {
     const calls = [];
     const result = await runFeatureRiskGate({
-      env: { GITHUB_REPOSITORY: 'davidop/academyverso-2026', GITHUB_TOKEN: 'test-token', PLANET_FEATURE_PR_NUMBER: prNumber, PLANET_FEATURE_HEAD_SHA: headSha ?? sha, PLANET_FEATURE_RUN_ID: runId ?? '987654' },
+      env: { GITHUB_REPOSITORY: 'davidop/academyverso-2026', GITHUB_TOKEN: 'test-token', PLANET_FEATURE_RESOLUTION_RESULT: resolutionResult, PLANET_FEATURE_PR_NUMBER: prNumber, PLANET_FEATURE_HEAD_SHA: headSha ?? sha, PLANET_FEATURE_RUN_ID: runId ?? '987654' },
       event: { repository: { full_name: 'davidop/academyverso-2026' }, ...event, workflow_run: { ...event.workflow_run, id: 987654, head_repository: { full_name: 'davidop/academyverso-2026' } } },
-      fetchImpl: async (url) => {
-        calls.push(String(url));
+      fetchImpl: async (url, options = {}) => {
+        calls.push({ url: String(url), options });
+        if (String(url).endsWith('/check-runs') && options.method === 'POST') return new Response(JSON.stringify({ id: 700 }), { status: 201 });
         throw new Error(`Unexpected API request: ${url}`);
       },
       runGh: () => { throw new Error('Must not request auto-merge for an unresolved or unsuccessful run'); }
     });
-    assert.equal(result.action, 'no-op');
-    assert.deepEqual(calls, []);
+    assert.equal(result.action, expected);
+    if (expected === 'no-op') assert.deepEqual(calls, []);
+    else {
+      assert.equal(calls.length, 1);
+      assert.ok(calls[0].url.endsWith('/check-runs'));
+      assert.equal(JSON.parse(calls[0].options.body).conclusion, 'failure');
+    }
   }
+});
+
+test('publishes a failure check on the trusted upstream SHA when PR resolution fails', async () => {
+  const calls = [];
+  const repo = 'davidop/academyverso-2026';
+  const event = { repository: { full_name: repo }, workflow_run: { id: 987655, conclusion: 'success', head_sha: sha, head_repository: { full_name: repo } } };
+  const result = await runFeatureRiskGate({
+    env: { GITHUB_REPOSITORY: repo, GITHUB_TOKEN: 'test-token', PLANET_FEATURE_RESOLUTION_RESULT: 'failure' },
+    event,
+    fetchImpl: async (url, options = {}) => {
+      calls.push({ url: String(url), options });
+      return new Response(JSON.stringify({ id: 701 }), { status: 201 });
+    },
+    runGh: () => { throw new Error('Must not query or merge an unresolved PR'); }
+  });
+  assert.equal(result.action, 'resolution-failed');
+  assert.equal(calls.length, 1);
+  assert.ok(calls[0].url.endsWith('/check-runs'));
+  const check = JSON.parse(calls[0].options.body);
+  assert.equal(check.name, 'Planet Feature Risk Gate');
+  assert.equal(check.head_sha, sha);
+  assert.equal(check.conclusion, 'failure');
 });
 
 test('revokes prior auto-merge when GitHub evidence is incomplete and blocks the gate if revocation fails', async () => {
@@ -161,7 +189,7 @@ test('revokes prior auto-merge when GitHub evidence is incomplete and blocks the
     throw new Error(`Unexpected API request: ${path}`);
   };
   const result = await runFeatureRiskGate({
-    env: { GITHUB_REPOSITORY: 'davidop/academyverso-2026', GITHUB_TOKEN: 'test-token', PLANET_FEATURE_PR_NUMBER: '17', PLANET_FEATURE_HEAD_SHA: sha, PLANET_FEATURE_RUN_ID: '987654' },
+    env: { GITHUB_REPOSITORY: 'davidop/academyverso-2026', GITHUB_TOKEN: 'test-token', PLANET_FEATURE_RESOLUTION_RESULT: 'success', PLANET_FEATURE_PR_NUMBER: '17', PLANET_FEATURE_HEAD_SHA: sha, PLANET_FEATURE_RUN_ID: '987654' },
     event: { repository: { full_name: 'davidop/academyverso-2026' }, workflow_run: { id: 987654, conclusion: 'success', head_sha: sha, head_repository: { full_name: 'davidop/academyverso-2026' } } },
     fetchImpl: fakeFetch,
     runGh: () => ({ status: 0 })

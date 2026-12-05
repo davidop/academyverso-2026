@@ -130,6 +130,16 @@ test('GH AW compiles the status-only detection gate into the generated job depen
   assert.doesNotMatch(gateJob, /detection-gate:/);
 });
 
+test('risk gate still publishes a failure check if exact PR resolution fails', () => {
+  const workflow = readFileSync(new URL('../../.github/workflows/planet-feature-risk-decision.md', import.meta.url), 'utf8');
+  const workflowLock = readFileSync(new URL('../../.github/workflows/planet-feature-risk-decision.lock.yml', import.meta.url), 'utf8');
+  const gateJob = workflowLock.match(/^  fail-closed-risk:\r?\n([\s\S]*?)(?=^  [\w-]+:\r?$)/m)?.[1] ?? '';
+  assert.match(workflow, /fail-closed-risk:[\s\S]*?if: always\(\)/);
+  assert.match(workflow, /PLANET_FEATURE_RESOLUTION_RESULT:\s*\$\{\{\s*needs\.resolve-pr\.result\s*\}\}/);
+  assert.match(gateJob, /if: always\(\)/);
+  assert.match(gateJob, /PLANET_FEATURE_RESOLUTION_RESULT:\s*\$\{\{\s*needs\.resolve-pr\.result\s*\}\}/);
+});
+
 test('post-deploy replay requires successful deployment for exact merged feature revision and is idempotent', () => {
   const event = { deploymentState: 'success', merged: true, featureIssue: 44, sourceIssue: 18, featureRevision: '0123456789abcdef0123456789abcdef01234567', replayedKeys: [] };
   const replay = deploymentReplay(event);
