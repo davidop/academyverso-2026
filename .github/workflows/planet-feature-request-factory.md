@@ -25,11 +25,7 @@ tools:
     toolsets: [issues]
     min-integrity: none
 safe-outputs:
-  github-app:
-    client-id: ${{ vars.ACADEMYVERSO_TRIAGE_APP_CLIENT_ID }}
-    private-key: ${{ secrets.ACADEMYVERSO_TRIAGE_APP_PRIVATE_KEY }}
-    owner: davidop
-    repositories: [academyverso-2026]
+  github-token: ${{ secrets.GITHUB_TOKEN }}
   create-issue:
     max: 1
     title-prefix: "[feature-request] "
@@ -45,6 +41,7 @@ safe-outputs:
     allowed: [planet:capability-approved, planet:held]
     create-if-missing: true
     target: triggering
+    pull-requests: false
     max: 1
     max-labels: 1
 pre-agent-steps:

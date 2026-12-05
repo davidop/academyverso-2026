@@ -16,6 +16,7 @@ if: >-
   vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true' &&
   github.event.workflow_run.conclusion == 'success'
 permissions:
+  actions: read
   contents: read
   issues: read
   pull-requests: read
@@ -28,7 +29,7 @@ tools:
   bash: false
   cli-proxy: false
   github:
-    toolsets: [issues, pull_requests]
+    toolsets: [actions, issues, pull_requests]
     min-integrity: none
 jobs:
   resolve-pr:

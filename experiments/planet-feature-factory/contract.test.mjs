@@ -33,6 +33,18 @@ test('uncertain capability coverage stays hold-only and feature requests dedupli
   assert.match(intake, /deduplicate-by-title: true/);
 });
 
+test('unsupported-capability intake uses its scoped Actions token instead of an under-permissioned app installation', () => {
+  const intake = readFileSync(new URL('../../.github/workflows/planet-feature-request-factory.md', import.meta.url), 'utf8');
+  const intakeLock = readFileSync(new URL('../../.github/workflows/planet-feature-request-factory.lock.yml', import.meta.url), 'utf8');
+  assert.match(intake, /safe-outputs:\s+github-token: \$\{\{ secrets\.GITHUB_TOKEN \}\}/);
+  assert.doesNotMatch(intake, /safe-outputs:\s+github-app:/);
+  assert.match(intakeLock, /github-token: \$\{\{ secrets\.GITHUB_TOKEN \}\}/);
+  assert.doesNotMatch(intakeLock, /Generate GitHub App token/);
+  const permissions = intakeLock.match(/# Permissions for the safe_outputs job[\s\S]*?permissions:\r?\n((?:\s{6}[\w-]+:.*\r?\n)+)/)?.[1] ?? '';
+  assert.match(permissions, /issues: write/);
+  assert.doesNotMatch(permissions, /pull-requests: write/);
+});
+
 test('feature triage preserves original text and appends a linked refined specification', () => {
   const source = 'Please add crystal forests';
   const result = refinedSpecification({ sourceIssue: 18, sourceText: source, featureIssue: 44, scope: ['add crystal forest capability', 'keep existing planet gate'] });
@@ -84,6 +96,7 @@ test('feature review decision is bound to the exact SHA and requires clean Haiku
 test('feature risk decision workflow consumes the Haiku event and only emits an advisory exact-SHA decision', () => {
   const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
   const workflow = read('../../.github/workflows/planet-feature-risk-decision.md');
+  const riskLock = read('../../.github/workflows/planet-feature-risk-decision.lock.yml');
   const haikuLock = read('../../.github/workflows/planet-feature-haiku-review.lock.yml');
   const haikuWorkflowName = haikuLock.match(/^name: ["']?(.+?)["']?\s*$/m)?.[1];
   assert.match(workflow, /workflow_run:/);
@@ -93,6 +106,9 @@ test('feature risk decision workflow consumes the Haiku event and only emits an 
   assert.match(workflow, /copilot\/gpt-6-luna/);
   assert.match(workflow, /pull-requests: read/);
   assert.match(workflow, /issues: read/);
+  assert.match(workflow, /actions: read/);
+  assert.match(workflow, /toolsets: \[actions, issues, pull_requests\]/);
+  assert.match(riskLock, /"GITHUB_TOOLSETS":\s*"actions,issues,pull_requests"/);
   assert.match(workflow, /add-comment:/);
   assert.match(workflow, /Human review recommendation: required/);
   assert.match(workflow, /exact head SHA/i);
@@ -101,25 +117,26 @@ test('feature risk decision workflow consumes the Haiku event and only emits an 
   const haiku = read('../../.github/workflows/planet-feature-haiku-review.md');
   assert.match(haiku, /Feature Haiku review receipt: v1/);
   assert.match(haiku, /Findings: <non-negative integer, or unknown>/);
-  assert.match(haiku, /method: get_files/);
-  assert.match(haiku, /perPage: 4/);
-  assert.match(haiku, /incrementing `page` by one until a page returns no files/);
-  assert.match(haiku, /reduce `perPage` down to 1/);
-  assert.match(haiku, /restart pagination from page 1 using that same smaller `perPage`/);
-  assert.match(haiku, /Do not call `get_diff`/);
-  assert.match(haiku, /Do not use shell, write files, change code/);
-  assert.match(haiku, /If the GitHub tool's own `<persisted-output>` wrapper reports `Full output saved to: <path>` above its preview/);
-  assert.match(haiku, /only the already-allowlisted `wc`, `head`, and `tail` commands, and only on that exact returned path/);
-  assert.match(haiku, /bash: \["head", "tail", "wc"\]/);
-  assert.match(haiku, /Never read or search the repository workspace or any other path, and never run any other command/);
+  assert.match(haiku, /Do not use shell, read the checked-out workspace/);
+  assert.match(haiku, /bash: false/);
+  assert.match(haiku, /cli-proxy: false/);
+  assert.match(haiku, /github: false/);
+  assert.match(haiku, /args: \["--tools", ""\]/);
+  assert.match(haikuLock, /--tools/);
+  assert.doesNotMatch(haikuLock, /--disallowedTools Read Glob Grep LS/);
+  assert.doesNotMatch(haikuLock, /mcp__github|mcp__github__|get_pull_request_diff|pull_request_read/);
+  assert.match(haiku, /read_bound_pr_diff/);
   assert.match(haiku, /call `report_incomplete`/);
   assert.match(haiku, /emit no findings or receipt/);
-  assert.match(haiku, /sole exception and overrides the general no-shell prohibition/);
-  assert.match(haiku, /do not use the line-oriented `Read` tool/);
-  assert.match(haiku, /`wc -c -- "<path>"`/);
-  assert.match(haiku, /`head -c 12000 -- "<path>"`/);
-  assert.match(haiku, /`tail -c \+12001 -- "<path>" \| head -c 12000`/);
-  assert.match(haiku, /increasing the starting offset by exactly 12000 each time until the reported byte length is covered/);
+  assert.match(haiku, /EXPECTED_HEAD_SHA/);
+  assert.match(haiku, /EXPECTED_BASE_SHA/);
+  assert.match(haiku, /github\.event\.pull_request\.base\.sha/);
+  assert.match(haiku, /github\.event\.pull_request\.head\.sha/);
+  const diffReader = read('../../experiments/planet-feature-factory/read-bound-pr-diff.cjs');
+  assert.match(diffReader, /application\/vnd\.github\.diff/);
+  assert.match(diffReader, /compare\/\$\{expectedBaseSHA\}\.\.\.\$\{expectedHeadSHA\}/);
+  assert.match(diffReader, /MAX_CHUNK_BYTES = 8000/);
+  assert.match(diffReader, /MAX_DIFF_BYTES = 2_000_000/);
 });
 
 test('risk decision stays on the trusted workflow-run boundary', () => {
