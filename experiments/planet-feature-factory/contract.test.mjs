@@ -33,13 +33,20 @@ test('uncertain capability coverage stays hold-only and feature requests dedupli
   assert.match(intake, /deduplicate-by-title: true/);
 });
 
-test('unsupported-capability intake uses its scoped Actions token instead of an under-permissioned app installation', () => {
+test('unsupported-capability intake scopes its GitHub App token to issue-only safe outputs', () => {
   const intake = readFileSync(new URL('../../.github/workflows/planet-feature-request-factory.md', import.meta.url), 'utf8');
   const intakeLock = readFileSync(new URL('../../.github/workflows/planet-feature-request-factory.lock.yml', import.meta.url), 'utf8');
-  assert.match(intake, /safe-outputs:\s+github-token: \$\{\{ secrets\.GITHUB_TOKEN \}\}/);
-  assert.doesNotMatch(intake, /safe-outputs:\s+github-app:/);
-  assert.match(intakeLock, /github-token: \$\{\{ secrets\.GITHUB_TOKEN \}\}/);
-  assert.doesNotMatch(intakeLock, /Generate GitHub App token/);
+  assert.match(intake, /safe-outputs:\s+github-app:/);
+  assert.match(intake, /ACADEMYVERSO_TRIAGE_APP_PRIVATE_KEY/);
+  assert.match(intake, /add-comment:[\s\S]*?pull-requests: false/);
+  assert.match(intake, /add-labels:[\s\S]*?pull-requests: false/);
+  assert.match(intakeLock, /Generate GitHub App token/);
+  const safeOutputToken = [...intakeLock.matchAll(/- name: Generate GitHub App token\r?\n        id: safe-outputs-app-token[\s\S]*?(?=\r?\n      - name: )/g)]
+    .at(-1)?.[0] ?? '';
+  const tokenPermissions = [...safeOutputToken.matchAll(/^\s+permission-[\w-]+:\s+\w+/gm)]
+    .map(([permission]) => permission.trim())
+    .sort();
+  assert.deepEqual(tokenPermissions, ['permission-issues: write']);
   const permissions = intakeLock.match(/# Permissions for the safe_outputs job[\s\S]*?permissions:\r?\n((?:\s{6}[\w-]+:.*\r?\n)+)/)?.[1] ?? '';
   assert.match(permissions, /issues: write/);
   assert.doesNotMatch(permissions, /pull-requests: write/);

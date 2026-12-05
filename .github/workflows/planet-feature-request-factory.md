@@ -25,7 +25,11 @@ tools:
     toolsets: [issues]
     min-integrity: none
 safe-outputs:
-  github-token: ${{ secrets.GITHUB_TOKEN }}
+  github-app:
+    client-id: ${{ vars.ACADEMYVERSO_TRIAGE_APP_CLIENT_ID }}
+    private-key: ${{ secrets.ACADEMYVERSO_TRIAGE_APP_PRIVATE_KEY }}
+    owner: davidop
+    repositories: [academyverso-2026]
   create-issue:
     max: 1
     title-prefix: "[feature-request] "
