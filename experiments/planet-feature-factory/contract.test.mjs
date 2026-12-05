@@ -109,10 +109,17 @@ test('feature risk decision workflow consumes the Haiku event and only emits an 
   assert.match(haiku, /Do not call `get_diff`/);
   assert.match(haiku, /Do not use shell, write files, change code/);
   assert.match(haiku, /If the GitHub tool's own `<persisted-output>` wrapper reports `Full output saved to: <path>` above its preview/);
-  assert.match(haiku, /only the allowlisted `cat` command to read that exact returned output path/);
-  assert.match(haiku, /never read or search the repository workspace, any other path, or run any other command/);
+  assert.match(haiku, /only the already-allowlisted `wc`, `head`, and `tail` commands, and only on that exact returned path/);
+  assert.match(haiku, /bash: \["head", "tail", "wc"\]/);
+  assert.match(haiku, /Never read or search the repository workspace or any other path, and never run any other command/);
   assert.match(haiku, /call `report_incomplete`/);
   assert.match(haiku, /emit no findings or receipt/);
+  assert.match(haiku, /sole exception and overrides the general no-shell prohibition/);
+  assert.match(haiku, /do not use the line-oriented `Read` tool/);
+  assert.match(haiku, /`wc -c -- "<path>"`/);
+  assert.match(haiku, /`head -c 12000 -- "<path>"`/);
+  assert.match(haiku, /`tail -c \+12001 -- "<path>" \| head -c 12000`/);
+  assert.match(haiku, /increasing the starting offset by exactly 12000 each time until the reported byte length is covered/);
 });
 
 test('risk decision stays on the trusted workflow-run boundary', () => {
