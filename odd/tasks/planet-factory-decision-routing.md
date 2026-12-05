@@ -216,3 +216,8 @@ Risk: none (documentation-only evidence update; no executable code, workflow, pe
 At PR code revision `c525b243e6e2ca52259674cc5bd74739a806bb60`, ran `node --test experiments/planet-factory-c/*.test.mjs experiments/planet-feature-factory/*.test.mjs`: **90/90 passed**. The combined suite covers deterministic holding of unsupported #120/#124 semantics, feature-intake/triage contracts, exact-SHA Haiku/risk evidence, and fail-closed routing. This is local contract evidence; it does not substitute for the skipped hosted GH AW review stages or production replay. No source code changed in this validation step.
 
 Risk: none (documentation-only test evidence; executable workflow and gate behavior unchanged).
+
+### L34 — Re-validate contracts and production visibility
+At the current PR head `d16cf7643e9ac09d5ab669cb84079e5b9ae0782c`, reran `node --test experiments/planet-factory-c/*.test.mjs experiments/planet-feature-factory/*.test.mjs`: **90/90 passed**. The reusable Playwright smoke passed in local fixture mode at desktop and mobile, and passed against the live production page for #130, #131, and #133 at both viewports. A direct Playwright readback of production found 16 cards; #130/#131/#133 are present, while held or not-yet-implemented #120/#124/#150/#151/#154/#155 are absent. `git diff --check` passed. This is stronger current production visibility evidence, not proof that PR #153's unmerged changes are deployed: its GH AW activation/review jobs remain skipped in Draft, and post-deployment feature replay is still pending.
+
+Risk: none (documentation-only validation record; no executable workflow, permission, or deployment behavior changed).
