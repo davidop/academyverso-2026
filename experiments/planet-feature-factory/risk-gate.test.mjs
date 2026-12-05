@@ -41,6 +41,14 @@ test('accepts idempotent duplicate risk receipts but rejects conflicting rerun r
   assert.equal(selectRiskDecisionReceipt([comment, conflicting], 17, sha, '987654'), null);
 });
 
+test('accepts identical Haiku rerun receipts but rejects conflicting findings for the same head', async () => {
+  const { selectHaikuReviewReceipt } = await import('./risk-gate.mjs');
+  const comment = { body: haikuBody, user: { login: 'github-actions[bot]' } };
+  assert.deepEqual(selectHaikuReviewReceipt([comment, { ...comment }], 17, sha), parseHaikuReceipt({ body: haikuBody, login: 'github-actions[bot]' }));
+  const conflicting = { ...comment, body: haikuBody.replace('Findings: 0', 'Findings: 2').replace('Disposition: clear', 'Disposition: findings') };
+  assert.equal(selectHaikuReviewReceipt([comment, conflicting], 17, sha), null);
+});
+
 test('permits auto-merge only for exact-SHA, zero-finding docs changes with verified GitHub protections', () => {
   assert.deepEqual(evaluateFeatureRiskGate(safeEvidence()), { action: 'request-auto-merge', risk: 'low', reason: 'protected_low_risk_candidate' });
 });

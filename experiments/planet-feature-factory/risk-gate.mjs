@@ -30,6 +30,15 @@ export function parseHaikuReceipt(comment) {
   return { pr: Number(pr.slice(1)), headSha: headSha.toLowerCase(), findings, disposition, reviewer: bot };
 }
 
+export function selectHaikuReviewReceipt(comments, pr, headSha) {
+  if (!Array.isArray(comments)) return null;
+  const receipts = comments.map(comment => parseHaikuReceipt({ body: comment.body, login: comment.user?.login }))
+    .filter(receipt => receipt?.pr === pr && receipt.headSha === headSha);
+  if (!receipts.length) return null;
+  const decisions = new Set(receipts.map(receipt => JSON.stringify([receipt.reviewer, receipt.findings, receipt.disposition])));
+  return decisions.size === 1 ? receipts[0] : null;
+}
+
 export function parseRiskDecisionReceipt(comment) {
   if (!validActorComment(comment) || !/^Planet feature risk decision receipt: v1$/m.test(comment.body)) return null;
   const pr = field(comment.body, 'PR', '#[1-9]\\d*');
@@ -224,8 +233,7 @@ export async function runFeatureRiskGate({ env = process.env, event: suppliedEve
     SHA.test(sha ?? '') ? requestJson(`${api}/commits/${sha}/check-runs`, token, fetchImpl) : Promise.resolve({ data: null }),
     SHA.test(sha ?? '') ? requestJson(`${api}/commits/${sha}/statuses`, token, fetchImpl) : Promise.resolve({ data: null })
   ]);
-  const haikuReceipt = comments.map(comment => parseHaikuReceipt({ body: comment.body, login: comment.user?.login }))
-    .filter(receipt => receipt?.pr === issueNumber && receipt.headSha === sha).at(-1) ?? null;
+  const haikuReceipt = selectHaikuReviewReceipt(comments, issueNumber, sha);
   const decision = evaluateFeatureRiskGate({
     haikuReceipt,
     riskReceipt,
