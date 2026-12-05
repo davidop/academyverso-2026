@@ -107,6 +107,12 @@ test('feature risk decision workflow consumes the Haiku event and only emits an 
   assert.match(haiku, /reduce `perPage` down to 1/);
   assert.match(haiku, /restart pagination from page 1 using that same smaller `perPage`/);
   assert.match(haiku, /Do not call `get_diff`/);
+  assert.match(haiku, /Do not use shell, write files, change code/);
+  assert.match(haiku, /If the GitHub tool's own `<persisted-output>` wrapper reports `Full output saved to: <path>` above its preview/);
+  assert.match(haiku, /only the allowlisted `cat` command to read that exact returned output path/);
+  assert.match(haiku, /never read or search the repository workspace, any other path, or run any other command/);
+  assert.match(haiku, /call `report_incomplete`/);
+  assert.match(haiku, /emit no findings or receipt/);
 });
 
 test('risk decision stays on the trusted workflow-run boundary', () => {
