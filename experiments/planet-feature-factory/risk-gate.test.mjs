@@ -24,9 +24,9 @@ function safeEvidence(overrides = {}) {
 
 test('parses only complete bot-authored, versioned receipts', () => {
   assert.equal(parseHaikuReceipt({ body: haikuBody, login: 'github-actions[bot]' }).findings, 0);
-  assert.equal(parseHaikuReceipt({ body: haikuBody, login: 'github-actions' }).findings, 0);
+  assert.equal(parseHaikuReceipt({ body: haikuBody, login: 'github-actions' }), null);
   assert.equal(parseRiskDecisionReceipt({ body: decisionBody, login: 'github-actions[bot]' }).recommendation, 'not-required');
-  assert.equal(parseRiskDecisionReceipt({ body: decisionBody, login: 'github-actions' }).recommendation, 'not-required');
+  assert.equal(parseRiskDecisionReceipt({ body: decisionBody, login: 'github-actions' }), null);
   assert.equal(parseRiskDecisionReceipt({ body: decisionBody, login: 'human' }), null);
   assert.equal(parseRiskDecisionReceipt({ body: decisionBody.replace('Run ID: 987654\n', ''), login: 'github-actions[bot]' }), null);
   assert.equal(parseHaikuReceipt({ body: haikuBody.replace('Findings: 0', 'Findings: unknown').replace('Disposition: clear', 'Disposition: unbound'), login: 'github-actions[bot]' }).findings, null);

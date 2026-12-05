@@ -89,8 +89,6 @@ test('feature risk decision workflow consumes the Haiku event and only emits an 
   assert.match(workflow, /workflow_run:/);
   assert.ok(haikuWorkflowName);
   assert.match(workflow, new RegExp(`workflows: \\["${haikuWorkflowName}"\\]`));
-  assert.match(workflow, /'codex\/\*\*'/);
-  assert.match(workflow, /'copilot\/\*\*'/);
   assert.match(workflow, /Feature Haiku review receipt: v1/);
   assert.match(workflow, /copilot\/gpt-6-luna/);
   assert.match(workflow, /pull-requests: read/);
@@ -103,6 +101,23 @@ test('feature risk decision workflow consumes the Haiku event and only emits an 
   const haiku = read('../../.github/workflows/planet-feature-haiku-review.md');
   assert.match(haiku, /Feature Haiku review receipt: v1/);
   assert.match(haiku, /Findings: <non-negative integer, or unknown>/);
+});
+
+test('risk decisions serialize all revisions of the same PR source branch', () => {
+  const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
+  const workflow = read('../../.github/workflows/planet-feature-risk-decision.md');
+  const workflowLock = read('../../.github/workflows/planet-feature-risk-decision.lock.yml');
+  assert.match(workflow, /concurrency:/);
+  assert.match(workflow, /group: planet-feature-risk-\$\{\{ github\.event\.workflow_run\.head_branch \}\}/);
+  assert.match(workflow, /cancel-in-progress: false/);
+  assert.match(workflowLock, /group:\s*planet-feature-risk-\$\{\{\s*github\.event\.workflow_run\.head_branch\s*\}\}/);
+});
+
+test('risk decision workflow is limited to the feature generator and Codex work branches', () => {
+  const workflow = readFileSync(new URL('../../.github/workflows/planet-feature-risk-decision.md', import.meta.url), 'utf8');
+  const trigger = workflow.match(/workflow_run:[\s\S]*?^if:/m)?.[0] ?? '';
+  const branchFilters = [...trigger.matchAll(/^\s+- '([^']+)'$/gm)].map(([, branch]) => branch);
+  assert.deepEqual(branchFilters, ['codex/**', 'planet-feature/**']);
 });
 
 test('post-deploy replay requires successful deployment for exact merged feature revision and is idempotent', () => {

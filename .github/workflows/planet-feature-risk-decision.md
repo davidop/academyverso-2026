@@ -7,12 +7,10 @@ on:
     branches:
       - 'codex/**'
       - 'planet-feature/**'
-      - 'copilot/**'
-      - 'feature/**'
-      - 'feat/**'
-      - 'fix/**'
-      - 'chore/**'
-      - 'dependabot/**'
+concurrency:
+  # PR updates keep the same head branch; serialize gate effects across revisions of that PR.
+  group: planet-feature-risk-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
 if: >-
   vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true' &&
   github.event.workflow_run.conclusion == 'success'

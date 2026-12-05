@@ -6,7 +6,6 @@ import { featureReviewDecision } from './contract.mjs';
 
 const SHA = /^[0-9a-f]{40,64}$/i;
 const bot = 'github-actions[bot]';
-const trustedAutomationActors = new Set([bot, 'github-actions']);
 const gateCheck = 'Planet Feature Risk Gate';
 
 function field(body, name, pattern) {
@@ -15,7 +14,7 @@ function field(body, name, pattern) {
 }
 
 function validActorComment({ body, login }) {
-  return typeof body === 'string' && trustedAutomationActors.has(login);
+  return typeof body === 'string' && login === bot;
 }
 
 export function parseHaikuReceipt(comment) {
