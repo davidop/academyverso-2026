@@ -32,6 +32,15 @@ test('parses only complete bot-authored, versioned receipts', () => {
   assert.equal(parseHaikuReceipt({ body: haikuBody.replace('Findings: 0', 'Findings: unknown').replace('Disposition: clear', 'Disposition: unbound'), login: 'github-actions[bot]' }).findings, null);
 });
 
+test('accepts idempotent duplicate risk receipts but rejects conflicting rerun receipts', async () => {
+  const { selectRiskDecisionReceipt } = await import('./risk-gate.mjs');
+  const comment = { body: decisionBody, user: { login: 'github-actions[bot]' } };
+  const selected = selectRiskDecisionReceipt([comment, { ...comment }], 17, sha, '987654');
+  assert.deepEqual(selected, parseRiskDecisionReceipt({ body: decisionBody, login: 'github-actions[bot]' }));
+  const conflicting = { ...comment, body: decisionBody.replace('Risk: low', 'Risk: high') };
+  assert.equal(selectRiskDecisionReceipt([comment, conflicting], 17, sha, '987654'), null);
+});
+
 test('permits auto-merge only for exact-SHA, zero-finding docs changes with verified GitHub protections', () => {
   assert.deepEqual(evaluateFeatureRiskGate(safeEvidence()), { action: 'request-auto-merge', risk: 'low', reason: 'protected_low_risk_candidate' });
 });

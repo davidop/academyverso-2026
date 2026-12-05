@@ -44,6 +44,15 @@ export function parseRiskDecisionReceipt(comment) {
   return { pr: Number(pr.slice(1)), runId, headSha: headSha.toLowerCase(), risk, recommendation, haikuFindings };
 }
 
+export function selectRiskDecisionReceipt(comments, pr, headSha, runId) {
+  if (!Array.isArray(comments)) return null;
+  const receipts = comments.map(comment => parseRiskDecisionReceipt({ body: comment.body, login: comment.user?.login }))
+    .filter(receipt => receipt?.pr === pr && receipt.headSha === headSha && receipt.runId === String(runId));
+  if (!receipts.length) return null;
+  const decisions = new Set(receipts.map(receipt => JSON.stringify([receipt.risk, receipt.recommendation, receipt.haikuFindings])));
+  return decisions.size === 1 ? receipts[0] : null;
+}
+
 function requiredChecksPassed(protection, checks, statuses) {
   const required = protection?.required_status_checks;
   const names = [...new Set([...(required?.contexts ?? []), ...(required?.checks ?? []).map(check => check.context)].filter(Boolean))];
@@ -209,9 +218,7 @@ export async function runFeatureRiskGate({ env = process.env, event: suppliedEve
     return unavailableDecision;
   }
   const sha = pr.head?.sha?.toLowerCase();
-  const riskReceipts = comments.map(comment => parseRiskDecisionReceipt({ body: comment.body, login: comment.user?.login }))
-    .filter(receipt => receipt?.pr === issueNumber && receipt.headSha === upstreamSha && receipt.runId === runId);
-  const riskReceipt = riskReceipts.length === 1 ? riskReceipts[0] : null;
+  const riskReceipt = selectRiskDecisionReceipt(comments, issueNumber, upstreamSha, runId);
   const [protectionResult, checksResult, statusesResult] = await Promise.all([
     requestJson(`${api}/branches/${encodeURIComponent(pr.base?.ref ?? '')}/protection`, token, fetchImpl),
     SHA.test(sha ?? '') ? requestJson(`${api}/commits/${sha}/check-runs`, token, fetchImpl) : Promise.resolve({ data: null }),

@@ -110,7 +110,9 @@ test('risk decisions serialize all revisions of the same PR source branch', () =
   assert.match(workflow, /concurrency:/);
   assert.match(workflow, /group: planet-feature-risk-\$\{\{ github\.event\.workflow_run\.head_branch \}\}/);
   assert.match(workflow, /cancel-in-progress: false/);
+  assert.match(workflow, /queue: max/);
   assert.match(workflowLock, /group:\s*planet-feature-risk-\$\{\{\s*github\.event\.workflow_run\.head_branch\s*\}\}/);
+  assert.match(workflowLock, /queue: max/);
 });
 
 test('risk decision workflow is limited to the feature generator and Codex work branches', () => {
