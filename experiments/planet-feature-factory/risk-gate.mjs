@@ -95,21 +95,27 @@ export function evaluateFeatureRiskGate({ haikuReceipt, riskReceipt, pullRequest
   const sha = pullRequest?.headSha?.toLowerCase();
   const validPr = Number.isSafeInteger(pullRequest?.number) && pullRequest.number > 0 && SHA.test(sha ?? '') &&
     pullRequest.draft !== true && Array.isArray(pullRequest.labels) && pullRequest.labels.includes('agent-proposed');
-  const receiptsMatch = validPr && haikuReceipt?.pr === pullRequest.number && riskReceipt?.pr === pullRequest.number &&
-    haikuReceipt?.headSha === sha && riskReceipt?.headSha === sha && riskReceipt?.runId === String(runId) && haikuReceipt?.reviewer === bot &&
-    haikuReceipt?.disposition === 'clear' && haikuReceipt.findings === 0 && riskReceipt?.risk === 'low' &&
-    riskReceipt.recommendation === 'not-required' && riskReceipt.haikuFindings === 0;
+  const haikuMatches = validPr && haikuReceipt?.pr === pullRequest.number && haikuReceipt?.headSha === sha &&
+    haikuReceipt?.reviewer === bot && haikuReceipt?.disposition === 'clear' && haikuReceipt.findings === 0;
+  const riskReceiptMatches = validPr && riskReceipt?.pr === pullRequest.number && riskReceipt?.headSha === sha &&
+    riskReceipt?.runId === String(runId);
+  const riskDecisionEscalates = !riskReceiptMatches || riskReceipt.risk !== 'low' || riskReceipt.recommendation !== 'not-required' ||
+    riskReceipt.haikuFindings !== 0 || riskReceipt.haikuFindings !== haikuReceipt?.findings;
   const requiredNames = [...(branchProtection?.required_status_checks?.contexts ?? []), ...(branchProtection?.required_status_checks?.checks ?? []).map(check => check.context)];
   const protectedBranch = Boolean(branchProtection?.required_status_checks && branchProtection?.required_pull_request_reviews && requiredNames.includes(gateCheck));
-  return featureReviewDecision({
+  const decision = featureReviewDecision({
     candidateSha: validPr ? sha : '',
     changedAreas: classifyPaths(files),
-    haikuReview: receiptsMatch ? { headSha: sha, reviewer: bot, findings: [] } : null,
+    haikuReview: haikuMatches ? { headSha: sha, reviewer: bot, findings: [] } : null,
     requiredChecksPassed: protectedBranch && requiredChecksPassed(branchProtection, checkRuns, statuses),
     requiredReviewsPassed: protectedBranch && requiredReviewsPassed(branchProtection, reviews, pullRequest?.author),
     allowAutoMerge: repository?.allow_auto_merge === true,
     protectedBranch
   });
+  if (decision.action === 'request-auto-merge' && riskDecisionEscalates) {
+    return { ...decision, action: 'human-review', reason: riskReceiptMatches ? 'risk_decision_escalation' : 'risk_decision_unavailable' };
+  }
+  return decision;
 }
 
 async function requestJson(url, token, fetchImpl) {

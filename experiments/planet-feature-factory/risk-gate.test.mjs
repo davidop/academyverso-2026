@@ -53,6 +53,41 @@ test('permits auto-merge only for exact-SHA, zero-finding docs changes with veri
   assert.deepEqual(evaluateFeatureRiskGate(safeEvidence()), { action: 'request-auto-merge', risk: 'low', reason: 'protected_low_risk_candidate' });
 });
 
+test('model risk receipts are advisory and cannot lower deterministic path risk', () => {
+  const highRiskReceipt = parseRiskDecisionReceipt({
+    body: decisionBody.replace('Risk: low', 'Risk: high').replace('Human review recommendation: not-required', 'Human review recommendation: required'),
+    login: 'github-actions[bot]'
+  });
+  assert.deepEqual(evaluateFeatureRiskGate(safeEvidence({
+    riskReceipt: highRiskReceipt,
+    files: [{ filename: 'src/feature.mjs', status: 'modified' }]
+  })), { action: 'human-review', risk: 'high', reason: 'high_risk_changes' });
+  assert.deepEqual(evaluateFeatureRiskGate(safeEvidence({ riskReceipt: highRiskReceipt })), {
+    action: 'human-review', risk: 'low', reason: 'risk_decision_escalation'
+  });
+});
+
+test('requires exact safe model risk evidence and never lets it lower deterministic path risk', () => {
+  const safe = safeEvidence();
+  const makeRisk = (overrides = {}) => ({ ...safe.riskReceipt, ...overrides });
+  for (const riskReceipt of [
+    null,
+    makeRisk({ runId: '987655' }),
+    makeRisk({ risk: 'unknown' }),
+    makeRisk({ recommendation: 'required' }),
+    makeRisk({ haikuFindings: null }),
+    makeRisk({ haikuFindings: 1 })
+  ]) {
+    assert.equal(evaluateFeatureRiskGate({ ...safe, riskReceipt }).action, 'human-review');
+  }
+  assert.deepEqual(evaluateFeatureRiskGate({
+    ...safe,
+    files: [{ filename: 'src/feature.mjs', status: 'modified' }],
+    riskReceipt: makeRisk()
+  }), { action: 'human-review', risk: 'high', reason: 'high_risk_changes' });
+  assert.equal(evaluateFeatureRiskGate(safe).action, 'request-auto-merge');
+});
+
 test('routes stale, risky, unprotected, unconfigured, or incomplete evidence to human review', () => {
   const safe = safeEvidence();
   assert.equal(evaluateFeatureRiskGate({ ...safe, runId: '987655' }).action, 'human-review');
