@@ -109,6 +109,30 @@ test('feature risk decision workflow consumes the Haiku event and only emits an 
   assert.match(haiku, /Do not call `get_diff`/);
 });
 
+test('risk decision stays on the trusted workflow-run boundary', () => {
+  const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
+  const workflow = read('../../.github/workflows/planet-feature-risk-decision.md');
+  const workflowLock = read('../../.github/workflows/planet-feature-risk-decision.lock.yml');
+  const sourceTrigger = workflow.match(/^on:\r?\n([\s\S]*?)(?=^concurrency:)/m)?.[1] ?? '';
+  const lockTrigger = workflowLock.match(/^on:\r?\n([\s\S]*?)(?=^[\w-]+:)/m)?.[1] ?? '';
+  const triggerNames = trigger => [...trigger.matchAll(/^  ([\w-]+):/gm)].map(([, name]) => name);
+  assert.deepEqual(triggerNames(sourceTrigger), ['workflow_run']);
+  assert.deepEqual(triggerNames(lockTrigger), ['workflow_run']);
+
+  for (const [content, job] of [
+    [workflow, 'resolve-pr'],
+    [workflow, 'fail-closed-risk'],
+    [workflowLock, 'resolve-pr'],
+    [workflowLock, 'fail-closed-risk']
+  ]) {
+    const section = content.match(new RegExp(`^  ${job}:\\r?\\n([\\s\\S]*?)(?=^  [\\w-]+:|^safe[-_]outputs:)`, 'm'))?.[1] ?? '';
+    const checkoutSteps = section.split(/(?=^\s+- name:)/gm).filter(step =>
+      /^\s+- name: Check out trusted default-branch/m.test(step) && /^\s+uses: actions\/checkout@/m.test(step));
+    assert.equal(checkoutSteps.length, 1, `${job} should have one trusted checkout in ${content === workflow ? 'workflow source' : 'generated lock'}`);
+    assert.match(checkoutSteps[0], /with:\r?\n(?:\s+[^\r\n]*\r?\n)*\s+ref:\s*\$\{\{\s*github\.event\.repository\.default_branch\s*\}\}/);
+  }
+});
+
 test('risk decisions serialize all revisions of the same PR source branch', () => {
   const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
   const workflow = read('../../.github/workflows/planet-feature-risk-decision.md');
