@@ -57,15 +57,18 @@ function approvedScope(comments,featureIssue,sourceIssue,digest){
  if(Buffer.from(projectionBody,'utf8').toString('base64url')!==encoded||!projectionBody||projectionBody.length>4096)throw Error('Scope approval projection is invalid');
  return {projectionBody,capabilities,outOfScope:OUT_OF_SCOPE,fingerprint:sourceBodySha256(body),approvalCommentBody:body};
 }
+export function hasFeatureSourceMarker(body){
+ return typeof body==='string'&&(/^\[planet-feature-source:v1\]$/m.test(body)||/^\\\[planet-feature-source:v1\\\]$/m.test(body));
+}
 function sourceCommentMatches(comments,user,featureIssue,digest){
  return Array.isArray(comments)&&comments.some(comment=>comment?.user===user&&typeof comment.body==='string'&&
-  /^\[planet-feature-source:v1\]$/m.test(comment.body)&&
+  hasFeatureSourceMarker(comment.body)&&
   hasLine(comment.body,'feature-request',`#${featureIssue}`)&&
   hasLine(comment.body,'source-body-sha256',digest));
 }
 function snapshotMatches(comments,trustedTriageBot,issue,digest){
 return Array.isArray(comments)&&comments.some(comment=>(comment?.user==='github-actions[bot]'||comment?.user===trustedTriageBot)&&typeof comment.body==='string'&&
-  (comment.body.includes('<!-- academyverso-planet-source-snapshot:v1 -->')||/^\[academyverso-planet-source-snapshot:v1\]$/m.test(comment.body)||(comment.user===trustedTriageBot&&/^\[planet-feature-source:v1\]$/m.test(comment.body)))&&
+  (comment.body.includes('<!-- academyverso-planet-source-snapshot:v1 -->')||/^\[academyverso-planet-source-snapshot:v1\]$/m.test(comment.body)||(comment.user===trustedTriageBot&&hasFeatureSourceMarker(comment.body)))&&
   hasLine(comment.body,'source-issue',String(issue))&&hasLine(comment.body,'source-body-sha256',digest));
 }
 function completedReplay(comments,user,key,body){
@@ -93,7 +96,7 @@ export function replayAuthorization({deployment,pr,compare,featureIssue,sourceIs
  let digest=origin.sourceBodySha256;
  if(origin.sourceIssue!==sourceIssueNumber){
   const digests=[...new Set((sourceComments||[]).filter(comment=>comment?.user===trustedTriageBot&&
-   typeof comment.body==='string'&&/^\[planet-feature-source:v1\]$/m.test(comment.body)&&
+   typeof comment.body==='string'&&hasFeatureSourceMarker(comment.body)&&
    hasLine(comment.body,'feature-request','#'+featureIssue.number)&&hasLine(comment.body,'source-issue',String(sourceIssueNumber)))
    .flatMap(comment=>[...comment.body.matchAll(/^source-body-sha256: ([0-9a-f]{64})$/gm)].map(m=>m[1])))];
   if(digests.length!==1)throw Error('Trusted deduplicated source link missing or ambiguous');

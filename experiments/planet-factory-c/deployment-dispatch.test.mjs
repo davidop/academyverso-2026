@@ -47,6 +47,16 @@ test('all outstanding linked sources across historical feature PRs are independe
  assert.equal(selected.kind,'generate');
  await assert.rejects(selectedDeploymentReplay(api,event,{sourceIssue:21,featureIssue:45,pullRequest:8},bot),/snapshot|link/);
 });
+test('discovery includes trusted Markdown-escaped source-link markers',async()=>{
+ const {api}=fixture();
+ const escapedApi=async(method,path,payload,allow404)=>{
+  const result=await api(method,path,payload,allow404);
+  if(path==='/issues/19/comments?per_page=100&page=1')return result.map(comment=>({...comment,body:comment.body.replace('[planet-feature-source:v1]','\\[planet-feature-source:v1\\]')}));
+  return result;
+ };
+ const found=await discoverDeploymentReplays(escapedApi,event,'davidop/academyverso-2026',bot);
+ assert.deepEqual(found.eligible.map(x=>x.replay.sourceIssue),[18,19,20]);
+});
 
 test('selected replay reads the human scope approval from the linked feature issue and binds it to the exact source SHA',async()=>{
  const {api}=fixture();

@@ -1,4 +1,4 @@
-import {authorizeDeploymentReplay,replayAuthorization,sourceBodySha256,STAGE_LABELS} from './replay.mjs';
+import {authorizeDeploymentReplay,replayAuthorization,sourceBodySha256,hasFeatureSourceMarker,STAGE_LABELS} from './replay.mjs';
 import {recoverReplayPublicationReceipt} from './publication-receipt.mjs';
 const number=n=>Number.isSafeInteger(n)&&n>0;
 const names=x=>Array.isArray(x?.labels)?x.labels.map(l=>typeof l==='string'?l:l.name).filter(Boolean):[];
@@ -104,7 +104,7 @@ export async function discoverDeploymentReplays(api,event,repo,bot){
  if(!features.size)return {eligible,blocked};
  for(const source of await allSources(api)){
   const comments=await commentsOf(api,source.number);
-  const links=new Set(comments.filter(c=>c.user?.login===bot&&/^\[planet-feature-source:v1\]$/m.test(c.body||'')).flatMap(c=>[...(c.body||'').matchAll(/^feature-request: #([1-9]\d*)$/gm)].map(m=>Number(m[1]))));
+  const links=new Set(comments.filter(c=>c.user?.login===bot&&hasFeatureSourceMarker(c.body||'')).flatMap(c=>[...(c.body||'').matchAll(/^feature-request: #([1-9]\d*)$/gm)].map(m=>Number(m[1]))));
   const candidates=[];
   for(const id of links){
    if(ambiguous.has(id)){blocked.push({sourceIssue:source.number,featureIssue:id,reason:'multiple merged PRs for the same feature'});continue;}
