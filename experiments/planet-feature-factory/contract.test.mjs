@@ -52,6 +52,29 @@ test('uncertain capability coverage stays hold-only and feature requests dedupli
   assert.match(intake, /deduplicate-by-title: true/);
 });
 
+test('unsupported feature issue markers use one valid GH AW temporary ID', () => {
+  const intake = readFileSync(new URL('../../.github/workflows/planet-feature-request-factory.md', import.meta.url), 'utf8');
+  const temporaryId = intake.match(/temporary_id `([^`]+)`/)?.[1];
+  assert.ok(temporaryId, 'feature issue must declare its temporary ID');
+  assert.match(temporaryId, /^aw_[A-Za-z0-9_]{3,12}$/, 'GH AW temporary IDs allow only 3–12 suffix characters');
+  const references = [...intake.matchAll(/#(aw_[A-Za-z0-9_]+)/g)].map(([, id]) => id);
+  assert.ok(references.length >= 2, 'the source comment must link and mark the feature issue');
+  assert.ok(references.every(id => id === temporaryId), 'every machine-readable reference must resolve to the created feature issue');
+});
+
+test('feature triage admits app-created issues and supports an issue-number-bound replay', () => {
+  const triage = readFileSync(new URL('../../.github/workflows/planet-feature-triage.md', import.meta.url), 'utf8');
+  assert.match(triage, /workflow_dispatch:[\s\S]*?issue_number:[\s\S]*?required: true[\s\S]*?type: number/);
+  assert.match(triage, /on:[\s\S]*?roles: all/);
+  assert.match(triage, /job-discriminator: \$\{\{ inputs\.issue_number \|\| github\.event\.issue\.number \|\| github\.run_id \}\}/);
+  assert.match(triage, /github\.event\.issue\.user\.login == 'app\/academyverso-triage'/);
+  assert.match(triage, /inputs\.issue_number/);
+  assert.match(triage, /target: "\$\{\{ inputs\.issue_number \|\| github\.event\.issue\.number \}\}"/);
+  assert.match(triage, /Before analyzing content, verify that the selected target is an issue \(not a pull request\) and currently has the `feature-request` label/i);
+  assert.match(triage, /currently has the `feature-request` label/i);
+  assert.match(triage, /does not approve implementation/i);
+});
+
 test('unsupported-capability intake scopes its GitHub App token to issue-only safe outputs', () => {
   const intake = readFileSync(new URL('../../.github/workflows/planet-feature-request-factory.md', import.meta.url), 'utf8');
   const intakeLock = readFileSync(new URL('../../.github/workflows/planet-feature-request-factory.lock.yml', import.meta.url), 'utf8');
