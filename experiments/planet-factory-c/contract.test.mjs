@@ -20,7 +20,7 @@ test('factory candidate accepts only validated declarative ring glow',()=>{
 test('approved static capabilities are required by the deterministic WorldSpec gate',()=>{
  const capabilities=['information_streams','static_ecosystems','escaped_agent_trace'];
  const outOfScope=['external_data','learning','dynamic_ecosystem_generation','instruction_execution','autonomy'];
- const scopeApproval={fingerprint:'a'.repeat(64),capabilities,outOfScope,projectionBody:'approved static projection',approvalCommentBody:'trusted approval'};
+ const scopeApproval={kind:'static_visual_lore',fingerprint:'a'.repeat(64),capabilities,outOfScope,projectionBody:'approved static projection',approvalCommentBody:'trusted approval'};
  const proposal={type:'agujero-negro',alias:'QA',name:'Nexus',description:'Corrientes visuales y ecosistemas orbitales estáticos',deployment_replay:{sourceBodySha256:'b'.repeat(64),approvedScope:scopeApproval},approved_scope:{kind:'static_visual_lore',capabilities,out_of_scope:outOfScope,source_body_sha256:'b'.repeat(64),approval_sha256:scopeApproval.fingerprint}};
  assert.throws(()=>brief({decision:'accept',concept:'El agente aprende de los datos absorbidos.',requirements:['visual motifs']},proposal),/approved static scope/i);
  assert.throws(()=>brief({decision:'accept',concept:'El objeto procesa datos externos y los convierte en ecosistemas dinámicos.',requirements:['visual motifs']},proposal),/approved static scope/i);
@@ -29,6 +29,19 @@ test('approved static capabilities are required by the deterministic WorldSpec g
  assert.throws(()=>spec(partial,proposal),/approved scope capability missing/i);
  const complete={...partial,features:[...partial.features.filter(feature=>!capabilities.includes(feature.kind)),...capabilities.map(kind=>({kind,count:1}))]};
  assert.doesNotThrow(()=>spec(complete,proposal));
+});
+test('approved planetary honeycomb scope requires both the new geometry and requested moons',()=>{
+ const description='Un planeta con dos lunas y color ambar, decorado con hexagonos repetidos como un panal.';
+ const world=fallbackWorldSpec({issue_number:156,type:'planeta',name:'hachiLacajaambar',description});
+ const capabilities=['honeycomb','moon'];
+ const outOfScope=['arbitrary_geometry','dynamic_geometry','executable_code','external_assets','placement_controls','shader_execution','user_supplied_geometry'];
+ const fingerprint='c'.repeat(64),sourceHash='d'.repeat(64);
+ const proposal={type:'planeta',description,deployment_replay:{sourceBodySha256:sourceHash,approvedScope:{kind:'planetary_honeycomb',capabilities,outOfScope,fingerprint}},approved_scope:{kind:'planetary_honeycomb',capabilities,out_of_scope:outOfScope,source_body_sha256:sourceHash,approval_sha256:fingerprint}};
+ assert.doesNotThrow(()=>spec(world,proposal));
+ assert.throws(()=>spec({...world,features:world.features.filter(f=>f.kind!=='honeycomb')},proposal),/approved scope capability missing/i);
+ assert.throws(()=>spec({...world,features:world.features.filter(f=>f.kind!=='moon')},proposal),/approved scope capability missing/i);
+ const star=fallbackWorldSpec({issue_number:156,type:'estrella',name:'hachiLacajaambar',description});
+ assert.throws(()=>spec(star,{...proposal,type:'estrella'}),/Invalid approved planetary feature scope/i);
 });
 test('review must approve exact hash and contain no findings',()=>{
  const h=hash('candidate');
@@ -387,6 +400,9 @@ test('deployment replay uses an exact approved static projection while preservin
  assert.equal(proposal.description,'Corrientes luminosas de información, pequeños ecosistemas orbitales estáticos y una leyenda visual ficticia.');
  assert.equal(proposal.body_sha256,sourceHash);
  assert.deepEqual(proposal.approved_scope,{kind:'static_visual_lore',capabilities:approvedScope.capabilities,out_of_scope:approvedScope.outOfScope,source_body_sha256:sourceHash,approval_sha256:approvedScope.fingerprint});
+ const projectedSpec=fallbackWorldSpec({issue_number:124,type:proposal.type,name:proposal.name,description:proposal.description});
+ projectedSpec.features=[...projectedSpec.features.filter(feature=>!approvedScope.capabilities.includes(feature.kind)),...approvedScope.capabilities.map(kind=>({kind,count:1}))];
+ assert.doesNotThrow(()=>spec(projectedSpec,proposal));
  assert.throws(()=>prepareDeploymentReplay({version:1,issue:{number:124,state:'open',labels:['cosmic-object','planet:held'],body:original},replay:{...replay,approvedScope:{...approvedScope,fingerprint:'0'.repeat(64)}}}),/scope approval|idempotency/i);
  const unsafeProjection=issueBody({type:'agujero-negro',alias:'Comandate comando',name:'Singularidad 404',description:'Absorbe datos, aprende de sus errores y genera ecosistemas dinámicos.'});
  const unsafeApprovalBody=approvalCommentBody.replace(Buffer.from(projectionBody).toString('base64url'),Buffer.from(unsafeProjection).toString('base64url'));
