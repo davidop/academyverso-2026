@@ -74,7 +74,7 @@ flowchart TD
 
 ## 🌌 WorldGen — mundos Three.js dirigidos por IA
 
-El nuevo motor procedural interpreta descripciones en un catálogo seguro de estructuras 3D (océanos, volcanes, ciudades flotantes, cúpulas, satélites y lunas), con geometrías distintas, LOD, adaptación visual y efectos cinematográficos de nacimiento. La IA no genera JavaScript ni modelos externos: propone un `WorldSpecV1` validado.
+El nuevo motor procedural interpreta descripciones en un catálogo seguro de estructuras 3D (océanos, volcanes, ciudades flotantes, cúpulas, satélites, lunas y un motivo de panal de densidad fija), con geometrías distintas, LOD, adaptación visual y efectos cinematográficos de nacimiento. La IA no genera JavaScript ni modelos externos: propone un `WorldSpecV1` validado.
 
 **Estado real:** el código de Microsoft Foundry, D1 versionada y evolución autenticada está preparado, pero `WORLDGEN_ENABLED=false` por defecto. No se han aplicado migraciones remotas ni confirmado un despliegue de modelo compatible. Los objetos tienen fallback procedural determinista y la web conserva las APIs actuales. No atribuir pruebas simuladas de Foundry a ejecuciones reales.
 

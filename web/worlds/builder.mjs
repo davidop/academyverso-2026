@@ -58,6 +58,47 @@ export function buildWorld(THREE,obj,spec,mission=null,quality='high'){
   crater.position.copy(normal.multiplyScalar(size*1.004));
   crater.userData.poi={kind:'craters',index:index%Math.max(total,1)};
  }
+ function honeycombSurface(){
+  const shell=size*1.012,icosphere=new THREE.IcosahedronGeometry(1,2),positions=icosphere.getAttribute('position'),index=icosphere.index;
+  const uniqueVertices=[],vertexIds=new Map(),sourceIds=[];
+  for(let i=0;i<positions.count;i++){
+   const normal=new THREE.Vector3(positions.getX(i),positions.getY(i),positions.getZ(i)).normalize(),key=[normal.x,normal.y,normal.z].map(value=>value.toFixed(6)).join(':');
+   let id=vertexIds.get(key);
+   if(id===undefined){id=uniqueVertices.length;vertexIds.set(key,id);uniqueVertices.push(normal)}
+   sourceIds.push(id);
+  }
+  const triangles=[];
+  for(let i=0;i<(index?.count??positions.count);i+=3){
+   const face=[0,1,2].map(offset=>sourceIds[index?index.getX(i+offset):i+offset]);
+   if(new Set(face).size===3)triangles.push(face);
+  }
+  icosphere.dispose();
+  const incidentFaces=uniqueVertices.map(()=>[]),faceCenters=triangles.map(face=>{
+   return uniqueVertices[face[0]].clone().add(uniqueVertices[face[1]]).add(uniqueVertices[face[2]]).normalize();
+  });
+  triangles.forEach((face,faceIndex)=>face.forEach(vertex=>incidentFaces[vertex].push(faceIndex)));
+  const edges=new Map();
+  for(let vertex=0;vertex<uniqueVertices.length;vertex++){
+   const normal=uniqueVertices[vertex],reference=Math.abs(normal.y)>.92?new THREE.Vector3(0,0,1):new THREE.Vector3(0,1,0);
+   const tangent=new THREE.Vector3().crossVectors(normal,reference).normalize(),bitangent=new THREE.Vector3().crossVectors(normal,tangent).normalize();
+   const around=incidentFaces[vertex].map(face=>({face,angle:Math.atan2(faceCenters[face].dot(bitangent),faceCenters[face].dot(tangent))})).sort((a,b)=>a.angle-b.angle);
+   for(let i=0;i<around.length;i++){
+    const a=around[i].face,b=around[(i+1)%around.length].face,key=a<b?`${a}:${b}`:`${b}:${a}`;
+    if(!edges.has(key))edges.set(key,[faceCenters[a],faceCenters[b]]);
+   }
+  }
+  const vertices=[];
+  for(const [a,b] of edges.values())for(const point of [a,b])vertices.push(point.x*shell,point.y*shell,point.z*shell);
+  const geometry=new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+  geometry.computeBoundingSphere();
+  const lines=new THREE.LineSegments(geometry,new THREE.LineBasicMaterial({color:secondary,transparent:true,opacity:.82,depthWrite:false}));
+  lines.userData.worldEffect='honeycomb-decoration';
+  lines.userData.honeycombCellCount=uniqueVertices.length;
+  lines.userData.honeycombPentagonCount=incidentFaces.filter(faces=>faces.length===5).length;
+  lines.userData.honeycombEdgeCount=edges.size;
+  group.add(lines);
+ }
  if(archetype==='station'){
   const core=add(new THREE.CylinderGeometry(size*.7,size*.7,size*1.1,12),std('#A6CADB',{metalness:.78}),group,true);core.rotation.z=pi/2;
   for(let i=-1;i<=1;i+=2){
@@ -146,6 +187,7 @@ export function buildWorld(THREE,obj,spec,mission=null,quality='high'){
    const count=Math.min(f.count,4);
    if(['volcano','floating_city','dome','forest','crystal'].includes(f.kind)){for(let i=0;i<count;i++)pillarSurface(f.kind,i+f.kind.length*10,count,f)}
    else if(f.kind==='craters'){for(let i=0;i<count;i++)craterSurface(i,count)}
+   else if(f.kind==='honeycomb')honeycombSurface();
    else if(f.kind==='moon'){
     for(let i=0;i<count;i++){const body=add(sphere(.9+i*.13,12,8),std('#B8C8E2',{roughness:1}),group,true);const a=2*pi*i/count+.3;body.position.set(Math.cos(a)*size*(2.3+i*.17),Math.sin(a*2)*size*.33,Math.sin(a)*size*(2.3+i*.17))}
    }else if(f.kind==='ring')ring(size*1.45,.2,secondary,1.12,f.glow==='dawn');

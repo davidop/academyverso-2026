@@ -80,6 +80,26 @@ test('declared crater counts stay bounded and valid',()=>{
  assert.throws(()=>validateWorldSpec({...spec,features:[{kind:'craters',count:5}]}));
 });
 
+test('honeycomb fallback preserves two moons and the requested amber palette',()=>{
+ const spec=fallbackWorldSpec({...world,description:'Planeta ámbar con dos lunas y una decoración de hexágonos como un panal'});
+ assert.deepEqual(spec.features.find(f=>f.kind==='moon'),{kind:'moon',count:2});
+ assert.deepEqual(spec.features.find(f=>f.kind==='honeycomb'),{kind:'honeycomb',count:1});
+ assert.equal(spec.palette.primary,'#D49A36');
+ assert.equal(spec.palette.secondary,'#F3C66A');
+ assert.deepEqual(validateWorldSpec(spec),spec);
+ assert.throws(()=>validateWorldSpec({...spec,features:[{kind:'honeycomb',count:2}]}),/Honeycomb/i);
+ assert.throws(()=>validateWorldSpec({...spec,features:[{kind:'honeycomb',count:1},{kind:'honeycomb',count:1}]}),/Honeycomb/i);
+ assert.throws(()=>validateWorldSpec({...spec,archetype:'moon',features:[{kind:'honeycomb',count:1}]}),/Honeycomb/i);
+ assert.throws(()=>validateWorldSpec({...spec,features:[{kind:'honeycomb',count:1,density:100}]}),/Invalid feature/i);
+ assert.ok(!fallbackWorldSpec({...world,type:'luna',description:'Luna con un panal de hexágonos'}).features.some(f=>f.kind==='honeycomb'));
+});
+
+test('amber descriptions without honeycomb preserve the ordinary fallback palette',()=>{
+ const amber=fallbackWorldSpec({...world,description:'Amber planet'});
+ const neutral=fallbackWorldSpec({...world,description:'Planet'});
+ assert.deepEqual(amber.palette,neutral.palette);
+});
+
 test('strict-provider nulls are valid only as empty optional values',()=>{
  const spec=fallbackWorldSpec({...world,description:'Planet with a gold ring at dawn'});
  const strict={...spec,scale:null,features:spec.features.map(f=>({...f,glow:null,finish:null}))};
