@@ -38,25 +38,24 @@ test('compile CI uses the compiler version recorded by each workflow lock',()=>{
  const buildLock=read('.github/workflows/planet-c-build.lock.yml');
  const reviewLock=read('.github/workflows/planet-c-review.lock.yml');
  const triageLock=read('.github/workflows/cosmic-object-triage.lock.yml');
- assert.match(buildLock,/"compiler_version":"v1\.4\.1"/);
- assert.match(reviewLock,/"compiler_version":"v1\.4\.1"/);
+ assert.match(buildLock,/"compiler_version":"v1\.4\.2"/);
+ assert.match(reviewLock,/"compiler_version":"v1\.4\.2"/);
  assert.match(designLock,/"compiler_version":"v1\.4\.2"/);
  assert.match(triageLock,/"compiler_version":"v1\.2\.3"/);
- assert.match(audit,/gh extension install github\/gh-aw --pin v1\.4\.1/);
- assert.match(audit,/planet-c-\{build,review\}/);
  assert.match(audit,/gh extension install github\/gh-aw --pin v1\.4\.2/);
+ assert.match(audit,/planet-c-\{build,review\}/);
  assert.match(audit,/planet-c-design\.md/);
  assert.ok(audit.indexOf('gh extension install github/gh-aw --pin v1.4.2') < audit.indexOf('gh aw compile .github/workflows/planet-c-design.md'));
  assert.match(audit,/generated_aw_oidc = \["planet-c-build\.lock\.yml","planet-c-review\.lock\.yml","planet-c-design\.lock\.yml"\]/,'permission audit must narrowly allow only the compiler-owned v1.4.2 activation/conclusion OIDC jobs');
  assert.match(audit,/gh extension install github\/gh-aw --pin v1\.2\.3/);
  assert.match(audit,/planet-c-design\.md/);
  assert.match(audit,/git diff --exit-code -- \.github\/aw\/actions-lock\.json \.github\/workflows\//);
- assert.match(audit,/planet-c-build\.lock\.yml/,'permission audit must include the v1.4.1 build lock');
- assert.match(audit,/planet-c-review\.lock\.yml/,'permission audit must include the v1.4.1 review lock');
+ assert.match(audit,/planet-c-build\.lock\.yml/,'permission audit must include the v1.4.2 build lock');
+ assert.match(audit,/planet-c-review\.lock\.yml/,'permission audit must include the v1.4.2 review lock');
  assert.match(audit,/\["activation","conclusion"\]\.include\?\(name\).*scope=="id-token"/s,'OIDC permission is limited to generated activation and conclusion jobs');
 });
 
-test('compile CI recompiles v1.4.2 feature workflows last so the shared action lock matches',()=>{
+test('compile CI recompiles all Planet C and feature workflows with v1.4.2 before lock parity',()=>{
  const audit=read('.github/workflows/planet-c-validate.yml');
  const riskLock=read('.github/workflows/planet-feature-risk-decision.lock.yml');
  const intakeLock=read('.github/workflows/planet-feature-request-factory.lock.yml');
@@ -66,6 +65,7 @@ test('compile CI recompiles v1.4.2 feature workflows last so the shared action l
  assert.match(audit, /planet-feature-factory\/\*\*/);
  assert.match(audit, /gh extension install github\/gh-aw --pin v1\.4\.2/);
  assert.match(audit, /planet-feature-\{haiku-review,implementation,request-factory,risk-decision\}/);
- assert.ok(audit.indexOf('gh extension install github/gh-aw --pin v1.4.2') > audit.indexOf('gh extension install github/gh-aw --pin v1.4.1'), 'the newest compiler runs after v1.4.1 writers of the shared action lock');
+ assert.ok(audit.indexOf('gh extension install github/gh-aw --pin v1.4.2') < audit.indexOf('planet-c-{build,review}'), 'the v1.4.2 compiler is installed before compiling Planet C build and review');
+ assert.ok(audit.indexOf('planet-c-{build,review}') < audit.indexOf('planet-c-design.md'), 'build and review compile before design');
  assert.ok(audit.indexOf('Committed locks and coordinator match their sources') > audit.indexOf('planet-feature-{haiku-review,implementation,risk-decision}'), 'lock freshness is checked after compiling feature workflows');
 });

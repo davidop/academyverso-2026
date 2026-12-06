@@ -1,6 +1,8 @@
 ---
 description: Planet Factory C - brief (isolated candidate stage)
 on:
+  bots:
+    - academyverso-triage[bot]
   workflow_call:
     inputs:
       stage:

@@ -1,6 +1,8 @@
 ---
 description: Planet Factory C - review (isolated candidate stage)
 on:
+  bots:
+    - academyverso-triage[bot]
   workflow_call:
     inputs:
       stage:
