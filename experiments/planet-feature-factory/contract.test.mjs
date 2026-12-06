@@ -388,6 +388,23 @@ test('owned workflow prompts and safe-output contracts keep every agent advisory
   assert.match(coordinator, /replay_admitted/);
 });
 
+test('app-created feature requests are triaged only after the trusted label event', () => {
+  const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
+  const source = read('../../.github/workflows/planet-feature-triage.md');
+  const lock = read('../../.github/workflows/planet-feature-triage.lock.yml');
+  assert.match(source, /issues:\s*\r?\n\s*types: \[labeled\]/);
+  assert.match(source, /github\.event\.action == 'labeled' &&\s*\r?\n\s*github\.event\.label\.name == 'feature-request'/);
+  assert.match(source, /github\.event\.issue\.user\.login == 'app\/academyverso-triage'/);
+  assert.match(source, /!github\.event\.issue\.pull_request/);
+  assert.match(source, /vars\.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true'/);
+  assert.match(lock, /github\.event\.issue\.user\.login == 'app\/academyverso-triage'/);
+  assert.match(lock, /!github\.event\.issue\.pull_request/);
+  assert.match(lock, /vars\.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true'/);
+  assert.match(source, /workflow_dispatch/);
+  assert.match(source, /github\.event_name == 'workflow_dispatch' && inputs\.issue_number > 0/);
+  assert.match(lock, /issues:\s*\r?\n\s*types:\s*\r?\n\s*- labeled/);
+  assert.match(lock, /github\.event\.action == 'labeled' &&\s*\r?\n\s*github\.event\.label\.name == 'feature-request'/);
+});
 test('Planet C CI runs the feature-factory contract suite', () => {
   const audit = readFileSync(new URL('../../.github/workflows/planet-c-validate.yml', import.meta.url), 'utf8');
   assert.match(audit, /node --test experiments\/planet-feature-factory\/contract\.test\.mjs experiments\/planet-feature-factory\/risk-gate\.test\.mjs experiments\/planet-feature-factory\/failed-upstream-risk-gate\.test\.mjs experiments\/planet-feature-factory\/resolve-workflow-run-pr\.test\.mjs experiments\/planet-feature-factory\/read-bound-pr-diff\.test\.mjs/);
