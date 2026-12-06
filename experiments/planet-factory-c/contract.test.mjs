@@ -499,7 +499,7 @@ test('public intake admits repository roles and keeps the issue-only safe-output
  assert.match(intake,/github-app:/);
  assert.match(intake,/add-comment:[\s\S]*?pull-requests: false/);
  assert.match(intake,/add-labels:[\s\S]*?pull-requests: false/);
- assert.match(intake,/remove-labels:[\s\S]*?allowed: \[planet:held\][\s\S]*?target: triggering[\s\S]*?pull-requests: false[\s\S]*?max: 1/);
+ assert.match(intake,/remove-labels:[\s\S]*?allowed: \[planet:held\][\s\S]*?target: "\$\{\{ inputs\.issue_number \|\| github\.event\.issue\.number \}\}"[\s\S]*?pull-requests: false[\s\S]*?max: 1/);
  assert.match(intake,/Existing labels may reflect an earlier assessment; reevaluate the current body/);
  assert.match(intake,/if the current issue still has a stale `planet:held` label from an earlier assessment, also remove only that label/);
  assert.match(intake,/never add the approval label or remove a hold/);
