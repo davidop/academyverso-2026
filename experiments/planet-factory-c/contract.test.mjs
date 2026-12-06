@@ -42,12 +42,18 @@ test('replay writes require default-branch dispatch and the generated coordinato
  for(const name of ['prepare','publish','terminal'])
   assert.match(jobBlock(name),/inputs\.mode == 'replay'.*github\.ref == 'refs\/heads\/main'/,`${name} must reject replay from a non-default ref`);
 });
-test('issue admission is driven only by the trusted capability-approval label',()=>{
+test('issue admission is driven only by trusted approval or held-label release events',()=>{
  const source=readFileSync(new URL('./coordinator.yml',import.meta.url),'utf8');
- assert.match(source,/^  issues:\r?\n    types: \[labeled\]/m);
+ const stages=readFileSync(new URL('./stages.mjs',import.meta.url),'utf8');
+ const workflow=readFileSync(new URL('../../.github/workflows/planet-factory-c.yml',import.meta.url),'utf8');
+ assert.match(source,/^  issues:\r?\n    types: \[labeled, unlabeled\]/m);
  assert.match(source,/github\.event\.label\.name == 'planet:capability-approved'/);
+ assert.match(source,/github\.event\.action == 'unlabeled' && github\.event\.label\.name == 'planet:held'/);
  assert.match(source,/github\.event\.sender\.login == vars\.ACADEMYVERSO_TRIAGE_BOT/);
- assert.match(source,/!contains\(github\.event\.issue\.labels\.\*\.name, 'planet:held'\)/);
+ assert.match(stages,/labels\.some\(label=>label\.toLowerCase\(\)==='planet:held'\)/,'live issue state, not the webhook payload, must reject held issues');
+ assert.match(stages,/stageIssueAdmission\(event,api,target,process\.env\.EXPECTED_BOT,labels\)/,'the workflow command must route both approval transitions through the live admission validator');
+ assert.match(stages,/approved_body_sha256=/,'the live-validated body digest must cross into the proposal step');
+ assert.match(workflow,/APPROVED_BODY_SHA256: \$\{\{ steps\.stage_admission\.outputs\.approved_body_sha256 \}\}/);
  assert.doesNotMatch(source,/github\.event\.action == 'opened'/);
 });
 test('design no-brief skips fail closed without failing the coordinator gate',()=>{
@@ -84,7 +90,7 @@ test('GH AW v1.4.2 confines generated OIDC permissions to framework-owned jobs',
 });
 
 import {prepareProposal,prepareReplayProposal} from './prepare.mjs';
-import {labelPlan,publication,snapshotSourceIssue,stageApprovedAdmission} from './stages.mjs';
+import {labelPlan,publication,snapshotSourceIssue,stageApprovedAdmission,stageIssueAdmission} from './stages.mjs';
 import {sourceBodySha256,sourceSnapshotComment} from './replay.mjs';
 import {classifyBrief} from './contract.mjs';
 import {classifyBriefArtifact} from './brief-artifact-gate.mjs';
@@ -112,6 +118,12 @@ test('normal admission requires the trusted capability preflight label event',()
  try{
   const event={action:'labeled',label:{name:'planet:capability-approved'},sender:{login:'triage-app[bot]'},issue:{number:63,state:'open',labels:[{name:'planet:capability-approved'}],body}};
   assert.equal(prepareProposal(event).issue_number,63);
+  const retry={...event,action:'unlabeled',label:{name:'planet:held'}};
+  assert.throws(()=>prepareProposal(retry),/matching live admission verification/);
+  assert.equal(prepareProposal(retry,'valid',{approvedBodySha256:sourceBodySha256(body)}).issue_number,63,'the exact current body hash must be bound to the successful live admission check');
+  assert.throws(()=>prepareProposal(retry,'valid',{approvedBodySha256:sourceBodySha256(body+' changed')}),/matching live admission verification/);
+  assert.throws(()=>prepareProposal({...retry,label:{name:'planet:ready'}}),/Invalid capability approval event/);
+  assert.throws(()=>prepareProposal({...retry,sender:{login:'attacker'}}),/Invalid capability approval event/);
   assert.throws(()=>prepareProposal({...event,issue:{...event.issue,labels:[...event.issue.labels,{name:'planet:held'}]}}),/Invalid capability approval event/);
   assert.throws(()=>prepareProposal({...event,issue:{...event.issue,labels:[{name:'planet:capability-approved'},{name:'Planet:Held'}]}}),/Invalid capability approval event/);
   assert.throws(()=>prepareProposal({...event,issue:{...event.issue,labels:undefined}}),/Invalid capability approval event/);
@@ -145,6 +157,71 @@ test('approved snapshot records the source while the live capability approval re
  assert.match(digest,/^[a-f0-9]{64}$/);
  assert.equal(calls.at(-1).method,'POST');
  assert.match(calls.at(-1).payload.body,/academyverso-planet-source-snapshot:v1/);
+});
+test('held-label release snapshot requires the exact trusted event and clean live approval',async()=>{
+ const body=issueBody({type:'planeta',alias:'QA',name:'Nexus',description:'Planeta con tres lunas'}),calls=[];
+ const event={action:'unlabeled',label:{name:'planet:held'},sender:{login:'triage-app[bot]'},issue:{number:651,state:'open',labels:[{name:'cosmic-object'},{name:'planet:capability-approved'}],body}};
+ const api=async(method,path,payload)=>{
+  calls.push({method,path,payload});
+  if(method==='GET'&&path==='/issues/651')return {number:651,state:'open',labels:[{name:'cosmic-object'},{name:'planet:capability-approved'}],body};
+  if(method==='GET'&&path==='/issues/651/comments?per_page=100&page=1')return [];
+  if(method==='POST'&&path==='/issues/651/comments')return {id:1};
+  throw Error('Unexpected API request');
+ };
+ const digest=await snapshotSourceIssue(event,api,'triage-app[bot]');
+ assert.match(digest,/^[a-f0-9]{64}$/);
+ assert.equal(calls.at(-1).method,'POST');
+ await assert.rejects(snapshotSourceIssue({...event,sender:{login:'attacker'}},api,'triage-app[bot]'),/Invalid source snapshot event/);
+});
+test('held-label release can stage once only for a matching approved live issue',async()=>{
+ const body=issueBody({type:'planeta',alias:'QA',name:'Nexus',description:'Planeta con tres lunas'}),calls=[];
+ const event={action:'unlabeled',label:{name:'planet:held'},sender:{login:'triage-app[bot]'},issue:{number:652,state:'open',labels:[{name:'cosmic-object'},{name:'planet:capability-approved'}],body}};
+ const api=async(method,path,payload)=>{
+  calls.push({method,path,payload});
+  if(method==='GET'&&path==='/labels/planet%3Aadmission')return {name:'planet:admission'};
+  if(method==='GET'&&path==='/issues/652')return {number:652,state:'open',labels:[{name:'cosmic-object'},{name:'planet:capability-approved'}],body};
+  if(method==='POST'&&path==='/issues/652/labels')return [{name:'planet:admission'}];
+  throw Error('Unexpected API request');
+ };
+ await stageApprovedAdmission(event,api,'triage-app[bot]');
+ assert.deepEqual(calls.map(x=>x.method+':'+x.path),['GET:/issues/652','GET:/labels/planet%3Aadmission','POST:/issues/652/labels']);
+ await assert.rejects(stageApprovedAdmission({...event,label:{name:'planet:ready'}},api,'triage-app[bot]'),/Invalid capability approval event/);
+});
+test('stage command routes trusted held-label release through the live approval validator',async()=>{
+ const body=issueBody({type:'planeta',alias:'QA',name:'Nexus',description:'Planeta con tres lunas'}),calls=[];
+ const event={action:'unlabeled',label:{name:'planet:held'},sender:{login:'triage-app[bot]'},issue:{number:655,state:'open',labels:[],body}};
+ const api=async(method,path,payload)=>{
+  calls.push({method,path,payload});
+  if(method==='GET'&&path==='/issues/655')return {number:655,state:'open',labels:[{name:'cosmic-object'},{name:'planet:capability-approved'}],body};
+  if(method==='GET'&&path==='/labels/planet%3Aadmission')return {name:'planet:admission'};
+  if(method==='POST'&&path==='/issues/655/labels')return [{name:'planet:admission'}];
+  throw Error('Unexpected API request');
+ };
+ const result=await stageIssueAdmission(event,api,'planet:admission','triage-app[bot]',[]);
+ assert.deepEqual(result,{approvedBodySha256:sourceBodySha256(body)});
+ assert.deepEqual(calls.map(x=>x.method+':'+x.path),['GET:/issues/655','GET:/labels/planet%3Aadmission','POST:/issues/655/labels']);
+ await assert.rejects(stageIssueAdmission({...event,label:{name:'planet:ready'}},api,'planet:admission','triage-app[bot]',[]),/Not a trusted capability approval transition/);
+ assert.equal(calls.length,3,'invalid transition is rejected before any API operation');
+});
+test('held-label release fails closed on stale body, missing approval, or a still-held live issue',async()=>{
+ const body=issueBody({type:'planeta',alias:'QA',name:'Nexus',description:'Planeta con tres lunas'});
+ const event={action:'unlabeled',label:{name:'planet:held'},sender:{login:'triage-app[bot]'},issue:{number:653,state:'open',labels:[],body}};
+ for(const [live,expected] of [
+  [{number:653,state:'open',labels:[{name:'cosmic-object'}],body},/Capability approval label is no longer present/],
+  [{number:653,state:'open',labels:[{name:'cosmic-object'},{name:'planet:capability-approved'},{name:'planet:held'}],body},/Held source issue/],
+  [{number:653,state:'open',labels:[{name:'cosmic-object'},{name:'planet:capability-approved'}],body:body+' changed'},/body changed/]
+ ]){
+  const calls=[];
+  await assert.rejects(stageApprovedAdmission(event,async(method,path)=>{calls.push(method+':'+path);return live;},'triage-app[bot]'),expected);
+  assert.deepEqual(calls,['GET:/issues/653']);
+ }
+});
+test('duplicate held-label release after admission does not write a second stage',async()=>{
+ const body=issueBody({type:'planeta',alias:'QA',name:'Nexus',description:'Planeta con tres lunas'}),calls=[];
+ const event={action:'unlabeled',label:{name:'planet:held'},sender:{login:'triage-app[bot]'},issue:{number:654,state:'open',labels:[],body}};
+ const api=async(method,path)=>{calls.push(method+':'+path);return {number:654,state:'open',labels:[{name:'cosmic-object'},{name:'planet:capability-approved'},{name:'planet:admission'}],body};};
+ await stageApprovedAdmission(event,api,'triage-app[bot]');
+ assert.deepEqual(calls,['GET:/issues/654']);
 });
 test('a queued approval event cannot stage admission after its live approval was removed',async()=>{
  const body=issueBody({type:'planeta',alias:'QA',name:'Nexus',description:'Planeta con tres lunas'}),calls=[];
@@ -422,6 +499,10 @@ test('public intake admits repository roles and keeps the issue-only safe-output
  assert.match(intake,/github-app:/);
  assert.match(intake,/add-comment:[\s\S]*?pull-requests: false/);
  assert.match(intake,/add-labels:[\s\S]*?pull-requests: false/);
+ assert.match(intake,/remove-labels:[\s\S]*?allowed: \[planet:held\][\s\S]*?target: triggering[\s\S]*?pull-requests: false[\s\S]*?max: 1/);
+ assert.match(intake,/Existing labels may reflect an earlier assessment; reevaluate the current body/);
+ assert.match(intake,/if the current issue still has a stale `planet:held` label from an earlier assessment, also remove only that label/);
+ assert.match(intake,/never add the approval label or remove a hold/);
  assert.match(intake,/pull-requests: false/);
  assert.match(intake,/allowed: \[planet:capability-approved, planet:held\]/);
 });

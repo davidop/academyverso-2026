@@ -29,7 +29,7 @@ on:
         type: string
         required: false
   issues:
-    types: [labeled]
+    types: [labeled, unlabeled]
   deployment_status:
     types: [success]
 permissions:
@@ -75,7 +75,7 @@ jobs:
       replay_admitted: ${{ steps.stage_admission.outputs.replay_admitted }}
       resume: ${{ steps.stage_admission.outputs.resume }}
       source_issue_number: ${{ steps.stage_admission.outputs.source_issue_number }}
-    if: (github.event_name == 'workflow_dispatch' && (inputs.mode == 'fixture' || (inputs.mode == 'replay' && github.ref == 'refs/heads/main' && vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true' && inputs.issue_number != ''))) || (github.event_name == 'workflow_dispatch' && inputs.mode == 'deployment-replay' && github.ref == 'refs/heads/main' && vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true' && inputs.issue_number != '' && inputs.deployment_id != '' && inputs.feature_issue_number != '' && inputs.feature_pr_number != '') || (github.event_name == 'issues' && github.event.action == 'labeled' && github.event.label.name == 'planet:capability-approved' && github.event.sender.login == vars.ACADEMYVERSO_TRIAGE_BOT && vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true' && !github.event.issue.pull_request && contains(github.event.issue.labels.*.name, 'cosmic-object') && !contains(github.event.issue.labels.*.name, 'planet:held') && contains(github.event.issue.body, '### Tipo de objeto') && contains(github.event.issue.body, '### Alias del explorador') && contains(github.event.issue.body, '### Nombre del objeto') && contains(github.event.issue.body, '### Descripción creativa'))
+    if: (github.event_name == 'workflow_dispatch' && (inputs.mode == 'fixture' || (inputs.mode == 'replay' && github.ref == 'refs/heads/main' && vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true' && inputs.issue_number != ''))) || (github.event_name == 'workflow_dispatch' && inputs.mode == 'deployment-replay' && github.ref == 'refs/heads/main' && vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true' && inputs.issue_number != '' && inputs.deployment_id != '' && inputs.feature_issue_number != '' && inputs.feature_pr_number != '') || (github.event_name == 'issues' && ((github.event.action == 'labeled' && github.event.label.name == 'planet:capability-approved') || (github.event.action == 'unlabeled' && github.event.label.name == 'planet:held')) && github.event.sender.login == vars.ACADEMYVERSO_TRIAGE_BOT && vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true' && !github.event.issue.pull_request && contains(github.event.issue.labels.*.name, 'cosmic-object') && contains(github.event.issue.body, '### Tipo de objeto') && contains(github.event.issue.body, '### Alias del explorador') && contains(github.event.issue.body, '### Nombre del objeto') && contains(github.event.issue.body, '### Descripción creativa'))
     permissions:
       contents: read
       issues: write
@@ -99,6 +99,7 @@ jobs:
         env:
           FIXTURE: ${{ inputs.fixture || 'valid' }}
           EXPECTED_BOT: ${{ vars.ACADEMYVERSO_TRIAGE_BOT }}
+          APPROVED_BODY_SHA256: ${{ steps.stage_admission.outputs.approved_body_sha256 }}
         run: node experiments/planet-factory-c/prepare.mjs
       - name: Persist trusted unsupported-request source snapshot
         if: github.event_name == 'issues' && (steps.proposal.outputs.admission == 'accept' || steps.proposal.outputs.hold_reason == 'unsupported_capability')
