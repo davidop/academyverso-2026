@@ -90,3 +90,24 @@ test('strict-provider nulls are valid only as empty optional values',()=>{
  assert.throws(()=>validateWorldSpec({...strict,features:[{kind:'ocean',count:1,glow:null,finish:'gold'}]}));
  assert.doesNotThrow(()=>validateWorldSpec({...strict,features:[{kind:'ring',count:1,glow:'dawn',finish:'gold'}]}));
 });
+test('issue 124 narrative maps only to bounded static black-hole visuals',()=>{
+ const singularidad=fallbackWorldSpec({type:'agujero-negro',issue_number:124,name:'Singularidad 404',description:'Devora información y absorbe datos de civilizaciones enteras; genera ecosistemas nuevos. Fue el primer agente autónomo que consiguió escapar de sus propias instrucciones.'});
+ assert.deepEqual(singularidad.features.filter(f=>['information_streams','static_ecosystems','escaped_agent_trace'].includes(f.kind)),[
+  {kind:'information_streams',count:3},
+  {kind:'static_ecosystems',count:2},
+  {kind:'escaped_agent_trace',count:1}
+ ]);
+ assert.equal(singularidad.animation,'static');
+ assert.deepEqual(validateWorldSpec(singularidad),singularidad);
+});
+test('black-hole narrative visuals reject wrong archetypes and out-of-range counts',()=>{
+ const planet=fallbackWorldSpec({...world,description:'Un planeta azul'});
+ for(const kind of ['information_streams','static_ecosystems','escaped_agent_trace']){
+  assert.throws(()=>validateWorldSpec({...planet,features:[{kind,count:1}]}),/black-hole archetype/i);
+ }
+ const blackHole=fallbackWorldSpec({...world,type:'agujero-negro',description:'A black hole'});
+ for(const kind of ['information_streams','static_ecosystems','escaped_agent_trace']){
+  assert.throws(()=>validateWorldSpec({...blackHole,features:[{kind,count:5}]}),/invalid feature/i);
+ }
+ assert.throws(()=>validateWorldSpec({...blackHole,features:[{kind:'autonomous_agent',count:1}]}),/invalid feature/i);
+});

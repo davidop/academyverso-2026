@@ -216,3 +216,23 @@ test('issue 124 renders bounded abandoned planets around a black hole without as
  assert.equal(worlds.length,2);
  assert.ok(worlds.every(mesh=>mesh.geometry.type==='SphereGeometry'));
 });
+test('issue 124 renders the accepted narrative only as static decorative geometry',()=>{
+ const o=object('agujero-negro','Absorbe información, genera ecosistemas y fue un agente autónomo que escapó de sus instrucciones.',124);
+ const spec=fallbackWorldSpec(o),{group}=buildWorld(THREE,o,spec);
+ const effects={};
+ group.traverse(mesh=>{
+  if(mesh.isMesh&&mesh.userData.worldEffect)effects[mesh.userData.worldEffect]=(effects[mesh.userData.worldEffect]||0)+1;
+ });
+ assert.equal(effects['information-stream'],3);
+ assert.equal(effects['static-ecosystem'],12);
+ assert.equal(effects['escaped-agent-fiction'],1);
+ assert.equal(group.userData.animation,'static');
+ assert.ok(spec.features.every(f=>['ring','abandoned_planets','information_streams','static_ecosystems','escaped_agent_trace'].includes(f.kind)));
+});
+test('black holes without narrative features do not render those optional motifs',()=>{
+ const o=object('agujero-negro','A quiet black hole',183),spec=fallbackWorldSpec(o),{group}=buildWorld(THREE,o,spec);
+ const effects=[];
+ group.traverse(mesh=>{if(mesh.isMesh&&mesh.userData.worldEffect)effects.push(mesh.userData.worldEffect)});
+ assert.ok(!spec.features.some(f=>['information_streams','static_ecosystems','escaped_agent_trace'].includes(f.kind)));
+ assert.ok(!effects.some(kind=>['information-stream','static-ecosystem','escaped-agent-fiction'].includes(kind)));
+});

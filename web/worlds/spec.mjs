@@ -1,6 +1,6 @@
 // WorldSpecV1: deterministic, declarative, no generated code or external asset URLs.
 export const TYPES=['planeta','estrella','luna','agujero-negro','estacion','asteroide'];
-export const FEATURES=['ocean','volcano','floating_city','moon','dome','ring','craters','satellite','aurora','forest','crystal','abandoned_planets'];
+export const FEATURES=['ocean','volcano','floating_city','moon','dome','ring','craters','satellite','aurora','forest','crystal','abandoned_planets','information_streams','static_ecosystems','escaped_agent_trace'];
 export const ARCHETYPES=['terrestrial','ocean','volcanic','ice','star','moon','station','asteroid','black_hole'];
 const SCALES=['small','standard','large'];
 const HEX=/^#[0-9a-fA-F]{6}$/;
@@ -44,6 +44,9 @@ export function fallbackWorldSpec(obj){
  if(type==='agujero-negro'){
   features.splice(0,features.length,{kind:'ring',count:3});
   if(/planetas? abandonad|abandoned planets?|abandoned worlds?/.test(description))features.push({kind:'abandoned_planets',count:requestedCount(description,'(?:abandonad[oa]s?\\s+)?(?:planetas?|worlds?)',2)});
+  if(/(?:absorb|devor|ingest).{0,80}(?:informaci|dato|information|data)|(?:informaci|dato|information|data).{0,80}(?:absorb|devor|ingest)/.test(description))features.push({kind:'information_streams',count:3});
+  if(/ecosistem|ecosystem/.test(description))features.push({kind:'static_ecosystems',count:requestedCount(description,'ecosistemas?|ecosystems?',2)});
+  if(/agente autonomo|autonomous agent/.test(description)&&/escap|instruccion/.test(description))features.push({kind:'escaped_agent_trace',count:1});
  }
  if(type==='estrella')features.splice(0,features.length,{kind:'aurora',count:1});
  const archetype=type==='planeta'?(/hielo|glaciar|nieve/.test(description)?'ice':features.some(f=>f.kind==='volcano')?'volcanic':features.some(f=>f.kind==='ocean')?'ocean':'terrestrial'):({estrella:'star',luna:'moon',estacion:'station',asteroide:'asteroid','agujero-negro':'black_hole'})[type];
@@ -69,6 +72,7 @@ export function validateWorldSpec(value){
   if(Object.hasOwn(f,'glow')&&f.glow!==null&&!((f.kind==='ring'&&f.glow==='dawn')||(f.kind==='forest'&&f.glow==='bioluminescent')||(f.kind==='aurora'&&f.glow==='multicolor')))throw Error('Invalid feature glow');
   if(Object.hasOwn(f,'finish')&&f.finish!==null&&(f.kind!=='ring'||f.finish!=='gold'))throw Error('Invalid feature finish');
   if(f.kind==='abandoned_planets'&&x.archetype!=='black_hole')throw Error('Abandoned planets require a black-hole archetype');
+  if(['information_streams','static_ecosystems','escaped_agent_trace'].includes(f.kind)&&x.archetype!=='black_hole')throw Error('Narrative visuals require a black-hole archetype');
  }
  if(!x.atmosphere||Object.keys(x.atmosphere).some(k=>!['color','intensity'].includes(k))||!HEX.test(x.atmosphere.color)||!Number.isFinite(x.atmosphere.intensity)||x.atmosphere.intensity<0||x.atmosphere.intensity>1)throw Error('Invalid atmosphere');
  if(!['slow-orbit','static'].includes(x.animation))throw Error('Invalid animation');
