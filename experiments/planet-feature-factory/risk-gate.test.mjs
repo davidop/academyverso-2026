@@ -193,7 +193,7 @@ test('revokes auto-merge for human review and publishes an informational neutral
   assert.equal(result.action, 'human-review');
   assert.ok(calls.some(call => call.path === 'https://api.github.com/graphql' && JSON.parse(call.options.body).query.startsWith('mutation')));
   assert.equal(JSON.parse(createdCheck.options.body).conclusion, 'neutral');
-  assert.match(JSON.parse(createdCheck.options.body).output.summary, /neutral status is informational and GitHub treats it as successful/);
+  assert.match(JSON.parse(createdCheck.options.body).output.summary, /advisory human-review recommendation only; this neutral status is informational and GitHub treats it as successful/);
   assert.match(JSON.parse(createdCheck.options.body).output.summary, /Repository review rules must enforce human approval/);
   assert.equal(mergeCalled, false);
 });

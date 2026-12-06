@@ -33,7 +33,11 @@ tools:
     min-integrity: none
 jobs:
   resolve-pr:
-    if: vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true' && github.event.workflow_run.conclusion == 'success'
+    if: >-
+      vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.head_repository.fork == false
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -57,7 +61,12 @@ jobs:
   fail-closed-risk:
     needs: [agent, safe_outputs, resolve-pr]
     detection-gate: status-only
-    if: always() && vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true' && github.event.workflow_run.conclusion == 'success'
+    if: >-
+      always() &&
+      vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.head_repository.fork == false
     runs-on: ubuntu-latest
     permissions:
       contents: read

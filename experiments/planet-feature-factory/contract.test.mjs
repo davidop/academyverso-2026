@@ -279,8 +279,8 @@ test('custom risk workflow jobs honor the feature-factory kill switch', () => {
   const sourceGate = workflow.match(/^  fail-closed-risk:\r?\n([\s\S]*?)(?=^  [\w-]+:|^safe-outputs:)/m)?.[1] ?? '';
   const lockResolver = workflowLock.match(/^  resolve-pr:\r?\n([\s\S]*?)(?=^  [\w-]+:|^safe_outputs:)/m)?.[1] ?? '';
   const lockGate = workflowLock.match(/^  fail-closed-risk:\r?\n([\s\S]*?)(?=^  [\w-]+:|^safe_outputs:)/m)?.[1] ?? '';
-  const enabledSuccessfulRun = /if:.*vars\.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true'.*github\.event\.workflow_run\.conclusion == 'success'/s;
-  const enabledSuccessfulGate = /if: always\(\).*vars\.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true'.*github\.event\.workflow_run\.conclusion == 'success'/s;
+  const enabledSuccessfulRun = /if:[\s\S]*?vars\.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true'[\s\S]*?github\.event\.workflow_run\.conclusion == 'success'/s;
+  const enabledSuccessfulGate = /if:[\s\S]*?always\(\)[\s\S]*?vars\.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true'[\s\S]*?github\.event\.workflow_run\.conclusion == 'success'/s;
   assert.match(sourceResolver, enabledSuccessfulRun);
   assert.match(sourceGate, enabledSuccessfulGate);
   assert.match(lockResolver, enabledSuccessfulRun);
@@ -292,10 +292,23 @@ test('risk gate still publishes a failure check if exact PR resolution fails', (
   const workflowLock = readFileSync(new URL('../../.github/workflows/planet-feature-risk-decision.lock.yml', import.meta.url), 'utf8');
   const gateJob = workflowLock.match(/^  fail-closed-risk:\r?\n([\s\S]*?)(?=^  [\w-]+:\r?$)/m)?.[1] ?? '';
   const sourceGateJob = workflow.match(/^  fail-closed-risk:\r?\n([\s\S]*?)(?=^  [\w-]+:\r?$|^safe-outputs:)/m)?.[1] ?? '';
-  assert.match(sourceGateJob, /if: always\(\)/);
+  assert.match(sourceGateJob, /if:[\s\S]*?always\(\)/);
   assert.match(workflow, /PLANET_FEATURE_RESOLUTION_RESULT:\s*\$\{\{\s*needs\.resolve-pr\.result\s*\}\}/);
-  assert.match(gateJob, /if: always\(\)/);
+  assert.match(gateJob, /if:[\s\S]*?always\(\)/);
   assert.match(gateJob, /PLANET_FEATURE_RESOLUTION_RESULT:\s*\$\{\{\s*needs\.resolve-pr\.result\s*\}\}/);
+});
+
+test('trusted risk-decision jobs skip fork workflow runs in source and compiled lock', () => {
+  const workflow = readFileSync(new URL('../../.github/workflows/planet-feature-risk-decision.md', import.meta.url), 'utf8');
+  const workflowLock = readFileSync(new URL('../../.github/workflows/planet-feature-risk-decision.lock.yml', import.meta.url), 'utf8');
+  const jobBlock = (content, job) => content.match(new RegExp(`^  ${job}:\\r?\\n([\\s\\S]*?)(?=^  [\\w-]+:\\r?$|^safe[-_]outputs:)`, 'm'))?.[1] ?? '';
+  for (const [content, label] of [[workflow, 'source'], [workflowLock, 'compiled lock']]) {
+    for (const job of ['resolve-pr', 'fail-closed-risk']) {
+      const block = jobBlock(content, job);
+      assert.match(block, /github\.event\.workflow_run\.head_repository\.full_name == github\.repository/, `${label} ${job} must reject cross-repository runs`);
+      assert.match(block, /github\.event\.workflow_run\.head_repository\.fork == false/, `${label} ${job} must reject fork runs`);
+    }
+  }
 });
 
 test('post-deploy replay requires successful deployment for exact merged feature revision and is idempotent', () => {
