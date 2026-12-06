@@ -170,6 +170,24 @@ test('risk decision stays on the trusted workflow-run boundary', () => {
   }
 });
 
+test('Haiku MCP loads a trusted helper and Claude disables all built-in tools', () => {
+  const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
+  const workflow = read('../../.github/workflows/planet-feature-haiku-review.md');
+  const workflowLock = read('../../.github/workflows/planet-feature-haiku-review.lock.yml');
+
+  for (const [content, label] of [[workflow, 'workflow source'], [workflowLock, 'generated lock']]) {
+    assert.match(content, /Check out trusted default-branch helper/, `${label} must check out a trusted helper`);
+    assert.match(content, /ref:\s*\$\{\{\s*github\.event\.repository\.default_branch\s*\}\}/, `${label} must pin helper source to the default branch`);
+    assert.match(content, /path:\s*\.gh-aw-trusted-helper/, `${label} must keep trusted helper separate from the PR checkout`);
+    assert.match(content, /\.gh-aw-trusted-helper\/experiments\/planet-feature-factory\/read-bound-pr-diff\.cjs/, `${label} must load the trusted helper`);
+    assert.doesNotMatch(content, /GITHUB_WORKSPACE}\/experiments\/planet-feature-factory\/read-bound-pr-diff\.cjs/, `${label} must not load executable helper from the PR checkout`);
+  }
+
+  assert.match(workflow, /args:\s*\["--tools", ""\]/, 'empty built-in tool set must be explicit in the trusted workflow source');
+  assert.match(workflowLock, /--tools/, 'generated Claude invocation must preserve the built-in tool restriction');
+  assert.doesNotMatch(workflowLock, /--allowed-tools mcp__mcpscripts,mcp__safeoutputs/, 'do not append a second, ambiguous allowlist');
+});
+
 test('risk decisions serialize all revisions of the same PR source branch', () => {
   const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
   const workflow = read('../../.github/workflows/planet-feature-risk-decision.md');

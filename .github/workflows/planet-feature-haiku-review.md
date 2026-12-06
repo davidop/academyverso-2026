@@ -14,6 +14,7 @@ permissions:
   id-token: none
 engine:
   id: claude
+  # Claude's --tools flag controls availability; --allowed-tools only controls pre-approval.
   args: ["--tools", ""]
 model: copilot/claude-haiku-5.5
 timeout-minutes: 10
@@ -22,6 +23,16 @@ tools:
   bash: false
   cli-proxy: false
   github: false
+  edit: false
+pre-agent-steps:
+  - name: Check out trusted default-branch helper
+    uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    with:
+      ref: ${{ github.event.repository.default_branch }}
+      path: .gh-aw-trusted-helper
+      persist-credentials: false
+      sparse-checkout: experiments/planet-feature-factory/read-bound-pr-diff.cjs
+      sparse-checkout-cone-mode: false
 mcp-scripts:
   read_bound_pr_diff:
     description: Read a byte-bounded chunk of only the exact triggering pull request base/head commit diff after confirming its current SHAs.
@@ -31,7 +42,7 @@ mcp-scripts:
         required: true
         description: Byte offset returned by the prior chunk, starting at zero.
     script: |
-      const { readBoundPRDiff } = require(`${process.env.GITHUB_WORKSPACE}/experiments/planet-feature-factory/read-bound-pr-diff.cjs`);
+      const { readBoundPRDiff } = require(`${process.env.GITHUB_WORKSPACE}/.gh-aw-trusted-helper/experiments/planet-feature-factory/read-bound-pr-diff.cjs`);
       return await readBoundPRDiff(inputs);
     env:
       GITHUB_TOKEN: "${{ github.token }}"
