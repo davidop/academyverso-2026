@@ -51,9 +51,9 @@ export function fallbackWorldSpec(obj){
  }
  if(type==='estrella')features.splice(0,features.length,{kind:'aurora',count:1});
  const archetype=type==='planeta'?(/hielo|glaciar|nieve/.test(description)?'ice':features.some(f=>f.kind==='volcano')?'volcanic':features.some(f=>f.kind==='ocean')?'ocean':'terrestrial'):({estrella:'star',luna:'moon',estacion:'station',asteroide:'asteroid','agujero-negro':'black_hole'})[type];
- const amber=/ambar|amber/.test(description);
- const primary=/turquesa|turquoise/.test(description)?'#34BDB8':/rojo|carmesi/.test(description)?'#DB626E':/verde|bosque/.test(description)?'#58B58C':amber?'#D49A36':p[0];
- const secondary=ringFinish?GOLD:amber?'#F3C66A':p[1];
+ const amberHoneycomb=features.some(f=>f.kind==='honeycomb')&&/ambar|amber/.test(description);
+ const primary=/turquesa|turquoise/.test(description)?'#34BDB8':/rojo|carmesi/.test(description)?'#DB626E':/verde|bosque/.test(description)?'#58B58C':amberHoneycomb?'#D49A36':p[0];
+ const secondary=ringFinish?GOLD:amberHoneycomb?'#F3C66A':p[1];
  const emissive=/cristal|crystal/.test(description)&&/luminos|luminous/.test(description)?'#B07CFF':p[2];
  const atmosphereColor=/violeta|violet|purple/.test(description)?'#8561D7':secondary;
  return {schemaVersion:1,seed,archetype,scale,palette:{primary,secondary,emissive},features:features.slice(0,12),atmosphere:{color:atmosphereColor,intensity:type==='planeta'?0.45:0.25},animation:'static'};

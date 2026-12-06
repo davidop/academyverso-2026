@@ -93,6 +93,12 @@ test('honeycomb fallback preserves two moons and the requested amber palette',()
  assert.ok(!fallbackWorldSpec({...world,type:'luna',description:'Luna con un panal de hexágonos'}).features.some(f=>f.kind==='honeycomb'));
 });
 
+test('amber descriptions without honeycomb preserve the ordinary fallback palette',()=>{
+ const amber=fallbackWorldSpec({...world,description:'Amber planet'});
+ const neutral=fallbackWorldSpec({...world,description:'Planet'});
+ assert.deepEqual(amber.palette,neutral.palette);
+});
+
 test('strict-provider nulls are valid only as empty optional values',()=>{
  const spec=fallbackWorldSpec({...world,description:'Planet with a gold ring at dawn'});
  const strict={...spec,scale:null,features:spec.features.map(f=>({...f,glow:null,finish:null}))};
