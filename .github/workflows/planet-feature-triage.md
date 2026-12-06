@@ -16,7 +16,7 @@ if: >-
   vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true' &&
   ((github.event_name == 'issues' &&
     !github.event.issue.pull_request &&
-    github.event.issue.user.login == 'app/academyverso-triage' &&
+    github.event.issue.user.login == 'academyverso-triage[bot]' &&
     github.event.action == 'labeled' &&
     github.event.label.name == 'feature-request') ||
    (github.event_name == 'workflow_dispatch' && inputs.issue_number > 0))
