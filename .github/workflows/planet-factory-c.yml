@@ -125,6 +125,7 @@ jobs:
       contents: read
       actions: read
       id-token: write
+      pull-requests: read
     uses: ./.github/workflows/planet-c-design.lock.yml
     with:
       stage: design
