@@ -500,3 +500,8 @@ GH AW v1.4.2 generates `id-token: write` for internal `activation` and `conclusi
 Checks observed: `node --test experiments/planet-factory-c/contract.test.mjs` — 41/41; `node --test experiments/planet-factory-c/*.test.mjs` — 67/67; `node --check` for both helper modules; `git diff --check`; source/generated coordinator parity; and `gh aw compile --validate --no-check-update .github/workflows/planet-c-design.md` — 1 workflow compiled with the existing experimental `skip-if-decision` warning. RDD is globally off (`disabled/unmanaged`). PR, hosted checks, guarded replay of #167, and production site visibility remain pending.
 
 Risk: item 5 (agentic workflow artifact handoff, compiler permissions, and publication gate).
+
+### L84 — Align the CI permission audit with the v1.4.2 design lock
+PR #169's first hosted `compile` check failed because `.github/workflows/planet-c-validate.yml` allowlisted compiler-generated `id-token: write` only for the v1.4.1 build/review locks, not the newly compiled design lock. Added a narrow exception for `planet-c-design.lock.yml` only in `activation`/`conclusion` and only for `id-token`; `write-all`, other jobs, other files, and all other write scopes remain rejected. Added a regression assertion for the exact allowlist. Focused workflow test passed 5/5, full Planet Factory C suite 67/67; Python reimplementation of the permission audit passed for all four applicable locks. The hosted compile failure preceded this correction; Ruby is unavailable locally, so the exact Ruby auditor awaits the next hosted run.
+
+Risk: item 5 (workflow permissions audit).

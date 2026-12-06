@@ -47,6 +47,7 @@ test('compile CI uses the compiler version recorded by each workflow lock',()=>{
  assert.match(audit,/gh extension install github\/gh-aw --pin v1\.4\.2/);
  assert.match(audit,/planet-c-design\.md/);
  assert.ok(audit.indexOf('gh extension install github/gh-aw --pin v1.4.2') < audit.indexOf('gh aw compile .github/workflows/planet-c-design.md'));
+ assert.match(audit,/generated_aw_oidc = \["planet-c-build\.lock\.yml","planet-c-review\.lock\.yml","planet-c-design\.lock\.yml"\]/,'permission audit must narrowly allow only the compiler-owned v1.4.2 activation/conclusion OIDC jobs');
  assert.match(audit,/gh extension install github\/gh-aw --pin v1\.2\.3/);
  assert.match(audit,/planet-c-design\.md/);
  assert.match(audit,/git diff --exit-code -- \.github\/aw\/actions-lock\.json \.github\/workflows\//);
