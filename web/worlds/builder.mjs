@@ -77,6 +77,44 @@ export function buildWorld(THREE,obj,spec,mission=null,quality='high'){
    planet.position.set(Math.cos(angle)*size*2.35,Math.sin(angle*2)*size*.34,Math.sin(angle)*size*2.35);
    planet.userData.worldEffect='abandoned-planet';
   }
+  const streams=spec.features.find(f=>f.kind==='information_streams');
+  if(streams)for(let i=0;i<streams.count;i++){
+   const angle=2*pi*i/streams.count+.28;
+   const start=size*2.35,end=size*.86;
+   const path=new THREE.CatmullRomCurve3([
+    new THREE.Vector3(Math.cos(angle)*start,Math.sin(angle*2)*size*.3,Math.sin(angle)*start),
+    new THREE.Vector3(Math.cos(angle+.2)*size*1.65,Math.sin(angle*2+.6)*size*.22,Math.sin(angle+.2)*size*1.65),
+    new THREE.Vector3(Math.cos(angle+.5)*end,Math.sin(angle*2+1)*size*.12,Math.sin(angle+.5)*end)
+   ]);
+   const color=[emissive,secondary,primary][i%3];
+   const stream=add(new THREE.TubeGeometry(path,24,.045,5,false),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.84,depthWrite:false}));
+   stream.userData.worldEffect='information-stream';
+  }
+  const ecosystems=spec.features.find(f=>f.kind==='static_ecosystems');
+  if(ecosystems)for(let i=0;i<ecosystems.count;i++){
+   const angle=2*pi*i/ecosystems.count+.78,radius=size*2.9;
+   const habitat=new THREE.Group();
+   habitat.position.set(Math.cos(angle)*radius,Math.sin(angle*2)*size*.3,Math.sin(angle)*radius);
+   habitat.userData.worldEffect='static-ecosystem';
+   group.add(habitat);
+   const ground=add(sphere(size*.19,14,10),std('#426B62',{roughness:1}),habitat);
+   ground.userData.worldEffect='static-ecosystem';
+   for(let j=0;j<4;j++){
+    const plant=add(new THREE.ConeGeometry(size*.035,size*.13,5),std(j%2?'#74B889':'#58A68A',{flatShading:true}),habitat);
+    const a=2*pi*j/4+.2;
+    plant.position.set(Math.cos(a)*size*.12,size*.13,Math.sin(a)*size*.12);
+    plant.userData.worldEffect='static-ecosystem';
+   }
+   const bloom=add(sphere(size*.035,8,6),new THREE.MeshBasicMaterial({color:emissive}),habitat);
+   bloom.position.set(size*.07,size*.16,-size*.06);
+   bloom.userData.worldEffect='static-ecosystem';
+  }
+  const traces=spec.features.find(f=>f.kind==='escaped_agent_trace');
+  if(traces)for(let i=0;i<traces.count;i++){
+   const arc=add(new THREE.TorusGeometry(size*(2.02+i*.12),.055,6,36,pi*.62),new THREE.MeshBasicMaterial({color:emissive,transparent:true,opacity:.88,depthWrite:false}));
+   arc.rotation.set(.85+i*.18,.4+i*2*pi/Math.max(1,traces.count),.2);
+   arc.userData.worldEffect='escaped-agent-fiction';
+  }
  }else if(archetype==='star'){
   add(new THREE.IcosahedronGeometry(size,3),new THREE.MeshBasicMaterial({color:primary}),group,true);
   glow(size*1.21,emissive,.13);glow(size*1.5,secondary,.075);

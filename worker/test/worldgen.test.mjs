@@ -78,6 +78,17 @@ test('issue 120 and 124 fallback specs encode only the bounded visuals the rende
  assert.deepEqual(singularidad.features.find(f=>f.kind==='abandoned_planets'),{kind:'abandoned_planets',count:2});
  assert.deepEqual(Object.keys(singularidad),['schemaVersion','seed','archetype','scale','palette','features','atmosphere','animation']);
 });
+test('strict output supports only static black-hole narrative motifs',async()=>{
+ const blackHole=fallbackWorldSpec({type:'agujero-negro',issue_number:182,name:'Singularidad 404',description:'Absorbe datos, genera ecosistemas y un agente autónomo escapó de sus instrucciones'});
+ const featureSchema=WORLD_SCHEMA.properties.features.items;
+ for(const kind of ['information_streams','static_ecosystems','escaped_agent_trace'])assert.ok(featureSchema.properties.kind.enum.includes(kind));
+ const motifs=[{kind:'information_streams',count:3},{kind:'static_ecosystems',count:2},{kind:'escaped_agent_trace',count:1}];
+ const spec=await requestWorldSpec(env,'static visual motifs',blackHole,async()=>response({...blackHole,features:motifs}));
+ assert.deepEqual(spec.features,motifs.map(f=>({...f,glow:null,finish:null})));
+ await assert.rejects(requestWorldSpec(env,'motif on a planet',base,async()=>response({...base,features:[...base.features,motifs[0]]})),/black-hole archetype/i);
+ await assert.rejects(requestWorldSpec(env,'out-of-range motif',blackHole,async()=>response({...blackHole,features:[{kind:'static_ecosystems',count:5}]})),/invalid feature/i);
+ await assert.rejects(requestWorldSpec(env,'autonomous execution',blackHole,async()=>response({...blackHole,features:[{kind:'execute_instructions',count:1}]})),/invalid feature/i);
+});
 test('strict output rejects a gold ring when the shared secondary palette is not gold',async()=>{
  const candidate={...base,features:[...base.features,{kind:'ring',count:1,finish:'gold'}]};
  await assert.rejects(requestWorldSpec(env,'a gold ring',base,async()=>response(candidate)),/gold ring palette/i);
