@@ -67,7 +67,7 @@ test('feature triage admits app-created issues and supports an issue-number-boun
   assert.match(triage, /workflow_dispatch:[\s\S]*?issue_number:[\s\S]*?required: true[\s\S]*?type: number/);
   assert.match(triage, /on:[\s\S]*?roles: all/);
   assert.match(triage, /job-discriminator: \$\{\{ inputs\.issue_number \|\| github\.event\.issue\.number \|\| github\.run_id \}\}/);
-  assert.match(triage, /github\.event\.issue\.user\.login == 'app\/academyverso-triage'/);
+  assert.match(triage, /github\.event\.issue\.user\.login == 'academyverso-triage\[bot\]'/);
   assert.match(triage, /inputs\.issue_number/);
   assert.match(triage, /target: "\$\{\{ inputs\.issue_number \|\| github\.event\.issue\.number \}\}"/);
   assert.match(triage, /Before analyzing content, verify that the selected target is an issue \(not a pull request\) and currently has the `feature-request` label/i);
@@ -395,10 +395,10 @@ test('app-created feature requests are triaged only after the trusted label even
   assert.match(source, /issues:\s*\r?\n\s*types: \[labeled\]/);
   assert.match(source, /github\.event\.action == 'labeled' &&\s*\r?\n\s*github\.event\.label\.name == 'feature-request'/);
   assert.doesNotMatch(source, /contains\(github\.event\.issue\.labels\.\*\.name, 'feature-request'\)/);
-  assert.match(source, /github\.event\.issue\.user\.login == 'app\/academyverso-triage'/);
+  assert.match(source, /github\.event\.issue\.user\.login == 'academyverso-triage\[bot\]'/);
   assert.match(source, /!github\.event\.issue\.pull_request/);
   assert.match(source, /vars\.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true'/);
-  assert.match(lock, /github\.event\.issue\.user\.login == 'app\/academyverso-triage'/);
+  assert.match(lock, /github\.event\.issue\.user\.login == 'academyverso-triage\[bot\]'/);
   assert.match(lock, /!github\.event\.issue\.pull_request/);
   assert.match(lock, /vars\.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true'/);
   assert.match(source, /workflow_dispatch/);
