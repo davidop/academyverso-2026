@@ -66,6 +66,7 @@ export function validateWorldSpec(value){
  if(x.scale!==undefined&&x.scale!==null&&!SCALES.includes(x.scale))throw Error('Invalid scale');
  if(!x.palette||Object.keys(x.palette).some(k=>!['primary','secondary','emissive'].includes(k))||!['primary','secondary','emissive'].every(k=>HEX.test(x.palette[k])))throw Error('Invalid palette');
  if(!Array.isArray(x.features)||x.features.length>12)throw Error('Invalid feature array');
+ if(x.features.filter(f=>f?.kind==='honeycomb').length>1)throw Error('Honeycomb allows one feature entry');
  if(x.features.some(f=>f?.kind==='ring'&&f.finish==='gold')&&x.palette.secondary.toUpperCase()!==GOLD)throw Error('Invalid gold ring palette');
  // A ring may opt into a dawn halo; keep all render effects finite and explicit.
  for(const f of x.features){

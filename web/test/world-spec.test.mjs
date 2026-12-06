@@ -88,6 +88,7 @@ test('honeycomb fallback preserves two moons and the requested amber palette',()
  assert.equal(spec.palette.secondary,'#F3C66A');
  assert.deepEqual(validateWorldSpec(spec),spec);
  assert.throws(()=>validateWorldSpec({...spec,features:[{kind:'honeycomb',count:2}]}),/Honeycomb/i);
+ assert.throws(()=>validateWorldSpec({...spec,features:[{kind:'honeycomb',count:1},{kind:'honeycomb',count:1}]}),/Honeycomb/i);
  assert.throws(()=>validateWorldSpec({...spec,archetype:'moon',features:[{kind:'honeycomb',count:1}]}),/Honeycomb/i);
  assert.throws(()=>validateWorldSpec({...spec,features:[{kind:'honeycomb',count:1,density:100}]}),/Invalid feature/i);
  assert.ok(!fallbackWorldSpec({...world,type:'luna',description:'Luna con un panal de hexágonos'}).features.some(f=>f.kind==='honeycomb'));
