@@ -102,6 +102,19 @@ test('strict output schema admits only the declared luminous crystal feature',as
  const invalid={...base,features:[...base.features,{kind:'script',count:1}]};
  await assert.rejects(requestWorldSpec(env,'unsupported feature',base,async()=>response(invalid)));
 });
+test('strict output accepts fixed-density honeycomb only once on planetary archetypes',async()=>{
+ const featureSchema=WORLD_SCHEMA.properties.features.items;
+ assert.ok(featureSchema.properties.kind.enum.includes('honeycomb'));
+ const candidate={...base,features:[{kind:'moon',count:2},{kind:'honeycomb',count:1}]};
+ const spec=await requestWorldSpec(env,'amber planet with two moons and honeycomb',base,async()=>response(candidate));
+ assert.deepEqual(spec.features,[
+  {kind:'moon',count:2,glow:null,finish:null},
+  {kind:'honeycomb',count:1,glow:null,finish:null}
+ ]);
+ await assert.rejects(requestWorldSpec(env,'custom honeycomb density',base,async()=>response({...candidate,features:[{kind:'honeycomb',count:2}]})),/Honeycomb/i);
+ const moon=fallbackWorldSpec({type:'luna',issue_number:9,name:'Moon',description:'Lunar craters'});
+ await assert.rejects(requestWorldSpec(env,'honeycomb on a moon',moon,async()=>response({...moon,features:[{kind:'honeycomb',count:1}]})),/Honeycomb/i);
+});
 test('strict output schema admits only bounded optional scale values',async()=>{
  assert.deepEqual(WORLD_SCHEMA.properties.scale.enum,['small','standard','large',null]);
  assert.ok(WORLD_SCHEMA.required.includes('scale'));

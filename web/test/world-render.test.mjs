@@ -192,6 +192,30 @@ test('WorldSpec scale changes the deterministic body size and crater count rende
  assert.equal(craters.length,4);
 });
 
+test('honeycomb is a deterministic static sphere-wide decoration and preserves moons',()=>{
+ const o=object('planeta','Planeta ámbar con dos lunas y un panal de hexágonos',191);
+ const spec=fallbackWorldSpec(o),first=buildWorld(THREE,o,spec),second=buildWorld(THREE,o,spec);
+ const lines=[],moons=[];
+ first.group.traverse(mesh=>{
+  if(mesh.isLineSegments&&mesh.userData.worldEffect==='honeycomb-decoration')lines.push(mesh);
+  if(mesh.isMesh&&mesh.geometry.type==='SphereGeometry'&&mesh.material.color?.getHexString()==='b8c8e2')moons.push(mesh);
+ });
+ assert.equal(spec.features.find(f=>f.kind==='honeycomb').count,1);
+ assert.equal(spec.palette.primary,'#D49A36');
+ assert.equal(lines.length,1);
+ assert.equal(lines[0].userData.honeycombCellCount,92);
+ assert.equal(lines[0].userData.honeycombPentagonCount,12);
+ assert.equal(lines[0].userData.honeycombEdgeCount,270);
+ assert.equal(lines[0].geometry.getAttribute('position').count,270*2);
+ assert.equal(lines[0].material.color.getHexString(),new THREE.Color(spec.palette.secondary).getHexString());
+ assert.equal(lines[0].material.opacity,.82);
+ assert.equal(moons.length,2);
+ const copy=[];
+ second.group.traverse(mesh=>{if(mesh.isLineSegments&&mesh.userData.worldEffect==='honeycomb-decoration')copy.push(mesh)});
+ assert.deepEqual([...lines[0].geometry.getAttribute('position').array],[...copy[0].geometry.getAttribute('position').array]);
+ assert.equal(first.group.userData.animation,'static');
+});
+
 test('issue 120 carries only renderer-backed bioluminescent forest and multicolor aurora semantics',()=>{
  const o=object('planeta','Bosques bioluminiscentes, auroras multicolores, cristales que almacenan la luz de tres lunas',120);
  const spec=fallbackWorldSpec(o),forest=spec.features.find(f=>f.kind==='forest'),aurora=spec.features.find(f=>f.kind==='aurora');
