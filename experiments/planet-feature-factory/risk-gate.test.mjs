@@ -1,17 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { evaluateFeatureRiskGate, parseHaikuReceipt, parseRiskDecisionReceipt, runFeatureRiskGate } from './risk-gate.mjs';
+import { evaluateFeatureRiskGate, parseHaikuReceipt, parseRiskDecisionReceipt, runFeatureRiskGate, selectHaikuReviewReceipt, selectRiskDecisionReceipt } from './risk-gate.mjs';
 
 const sha = '0123456789abcdef0123456789abcdef01234567';
-const haikuBody = `Feature Haiku review receipt: v1\nPR: #17\nHead SHA: ${sha}\nFindings: 0\nDisposition: clear`;
-const decisionBody = `Planet feature risk decision receipt: v1\nPR: #17\nRun ID: 987654\nHead SHA: ${sha}\nRisk: low\nHuman review recommendation: not-required\nHaiku findings: 0\nBasis: documentation-only change with no findings`;
+const baseSha = 'abcdef0123456789abcdef0123456789abcdef01';
+const haikuBody = `Feature Haiku review receipt: v1\nPR: #17\nBase SHA: ${baseSha}\nHead SHA: ${sha}\nFindings: 0\nDisposition: clear`;
+const decisionBody = `Planet feature risk decision receipt: v1\nPR: #17\nRun ID: 987654\nBase SHA: ${baseSha}\nHead SHA: ${sha}\nRisk: low\nHuman review recommendation: not-required\nHaiku findings: 0\nBasis: documentation-only change with no findings`;
 
 function safeEvidence(overrides = {}) {
   return {
     haikuReceipt: parseHaikuReceipt({ body: haikuBody, login: 'github-actions[bot]' }),
     riskReceipt: parseRiskDecisionReceipt({ body: decisionBody, login: 'github-actions[bot]' }),
-    pullRequest: { number: 17, headSha: sha, author: 'submitter', baseBranch: 'main', draft: false, labels: ['agent-proposed'] },
+    pullRequest: { number: 17, baseSha, headSha: sha, author: 'submitter', baseBranch: 'main', draft: false, labels: ['agent-proposed'] },
     runId: '987654',
     files: [{ filename: 'docs/planet-factory.md', status: 'modified' }],
     repository: { allow_auto_merge: true },
@@ -24,8 +25,10 @@ function safeEvidence(overrides = {}) {
 
 test('parses only complete bot-authored, versioned receipts', () => {
   assert.equal(parseHaikuReceipt({ body: haikuBody, login: 'github-actions[bot]' }).findings, 0);
+  assert.equal(parseHaikuReceipt({ body: haikuBody.replace(`Base SHA: ${baseSha}\n`, ''), login: 'github-actions[bot]' }), null);
   assert.equal(parseHaikuReceipt({ body: haikuBody, login: 'github-actions' }), null);
   assert.equal(parseRiskDecisionReceipt({ body: decisionBody, login: 'github-actions[bot]' }).recommendation, 'not-required');
+  assert.equal(parseRiskDecisionReceipt({ body: decisionBody.replace(`Base SHA: ${baseSha}\n`, ''), login: 'github-actions[bot]' }), null);
   assert.equal(parseRiskDecisionReceipt({ body: decisionBody, login: 'github-actions' }), null);
   assert.equal(parseRiskDecisionReceipt({ body: decisionBody, login: 'human' }), null);
   assert.equal(parseRiskDecisionReceipt({ body: decisionBody.replace('Run ID: 987654\n', ''), login: 'github-actions[bot]' }), null);
@@ -33,20 +36,28 @@ test('parses only complete bot-authored, versioned receipts', () => {
 });
 
 test('accepts idempotent duplicate risk receipts but rejects conflicting rerun receipts', async () => {
-  const { selectRiskDecisionReceipt } = await import('./risk-gate.mjs');
   const comment = { body: decisionBody, user: { login: 'github-actions[bot]' } };
-  const selected = selectRiskDecisionReceipt([comment, { ...comment }], 17, sha, '987654');
+  const selected = selectRiskDecisionReceipt([comment, { ...comment }], 17, sha, baseSha, '987654');
   assert.deepEqual(selected, parseRiskDecisionReceipt({ body: decisionBody, login: 'github-actions[bot]' }));
   const conflicting = { ...comment, body: decisionBody.replace('Risk: low', 'Risk: high') };
-  assert.equal(selectRiskDecisionReceipt([comment, conflicting], 17, sha, '987654'), null);
+  assert.equal(selectRiskDecisionReceipt([comment, conflicting], 17, sha, baseSha, '987654'), null);
 });
 
 test('accepts identical Haiku rerun receipts but rejects conflicting findings for the same head', async () => {
-  const { selectHaikuReviewReceipt } = await import('./risk-gate.mjs');
   const comment = { body: haikuBody, user: { login: 'github-actions[bot]' } };
-  assert.deepEqual(selectHaikuReviewReceipt([comment, { ...comment }], 17, sha), parseHaikuReceipt({ body: haikuBody, login: 'github-actions[bot]' }));
+  assert.deepEqual(selectHaikuReviewReceipt([comment, { ...comment }], 17, sha, baseSha), parseHaikuReceipt({ body: haikuBody, login: 'github-actions[bot]' }));
   const conflicting = { ...comment, body: haikuBody.replace('Findings: 0', 'Findings: 2').replace('Disposition: clear', 'Disposition: findings') };
-  assert.equal(selectHaikuReviewReceipt([comment, conflicting], 17, sha), null);
+  assert.equal(selectHaikuReviewReceipt([comment, conflicting], 17, sha, baseSha), null);
+});
+
+test('requires both reviewer receipts to match the live PR base and head SHAs', () => {
+  const safe = safeEvidence();
+  const staleHaiku = parseHaikuReceipt({ body: haikuBody.replace(baseSha, 'f'.repeat(40)), login: 'github-actions[bot]' });
+  const staleRisk = parseRiskDecisionReceipt({ body: decisionBody.replace(baseSha, 'f'.repeat(40)), login: 'github-actions[bot]' });
+  assert.equal(evaluateFeatureRiskGate({ ...safe, haikuReceipt: staleHaiku }).action, 'human-review');
+  assert.equal(evaluateFeatureRiskGate({ ...safe, riskReceipt: staleRisk }).action, 'human-review');
+  assert.equal(selectHaikuReviewReceipt([{ body: haikuBody.replace(baseSha, 'f'.repeat(40)), user: { login: 'github-actions[bot]' } }], 17, sha, baseSha), null);
+  assert.equal(selectRiskDecisionReceipt([{ body: decisionBody.replace(baseSha, 'f'.repeat(40)), user: { login: 'github-actions[bot]' } }], 17, sha, baseSha, '987654'), null);
 });
 
 test('permits auto-merge only for exact-SHA, zero-finding docs changes with verified GitHub protections', () => {
@@ -93,6 +104,8 @@ test('routes stale, risky, unprotected, unconfigured, or incomplete evidence to 
   assert.equal(evaluateFeatureRiskGate({ ...safe, runId: '987655' }).action, 'human-review');
   assert.equal(evaluateFeatureRiskGate({ ...safe, riskReceipt: parseRiskDecisionReceipt({ body: decisionBody.replace(sha, 'f'.repeat(40)), login: 'github-actions[bot]' }) }).action, 'human-review');
   assert.equal(evaluateFeatureRiskGate({ ...safe, files: [{ filename: '.github/workflows/release.yml' }] }).action, 'human-review');
+  assert.equal(evaluateFeatureRiskGate({ ...safe, files: [{ filename: '.github/workflows/planet-feature-haiku-review.md' }] }).action, 'human-review');
+  assert.equal(evaluateFeatureRiskGate({ ...safe, files: [{ filename: '.github/workflows/planet-feature-haiku-review.lock.yml' }] }).action, 'human-review');
   assert.equal(evaluateFeatureRiskGate({ ...safe, branchProtection: null }).action, 'human-review');
   assert.equal(evaluateFeatureRiskGate({ ...safe, repository: { allow_auto_merge: false } }).action, 'human-review');
   assert.equal(evaluateFeatureRiskGate({ ...safe, checkRuns: [{ name: 'ci', status: 'completed', conclusion: 'failure' }] }).action, 'human-review');
@@ -117,6 +130,19 @@ test('risk gate runs after the GH AW risk-decision workflow and does not use pul
   assert.match(workflow, /risk-gate\.mjs/);
   assert.match(workflow, /resolve-workflow-run-pr\.mjs/);
   assert.doesNotMatch(workflow, /issue_comment:/);
+});
+
+test('risk decision workflow pins both trusted checkouts and disables persisted checkout credentials', () => {
+  const workflow = readFileSync(new URL('../../.github/workflows/planet-feature-risk-decision.md', import.meta.url), 'utf8');
+  const lock = readFileSync(new URL('../../.github/workflows/planet-feature-risk-decision.lock.yml', import.meta.url), 'utf8');
+  for (const [content, label] of [[workflow, 'source'], [lock, 'generated lock']]) {
+    const checkouts = content.split(/(?=^\s+- name:)/gm).filter(step => /^\s+- name: Check out trusted default-branch/m.test(step));
+    assert.equal(checkouts.length, 2, `${label} should retain both trusted checkouts`);
+    for (const checkout of checkouts) {
+      assert.match(checkout, /uses: actions\/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1/);
+      assert.match(checkout, /persist-credentials: false/);
+    }
+  }
 });
 
 test('advisory workflow resolves its PR from the exact workflow-run head before agent and comment output', () => {

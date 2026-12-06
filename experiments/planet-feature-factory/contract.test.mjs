@@ -13,6 +13,25 @@ test('capability intake uses a catalog synchronized with WorldSpec and identifie
 });
 
 const catalog = ['ocean', 'three-moons'];
+function safeOutputBlock(yaml, name) {
+  const lines = yaml.split(/\r?\n/);
+  const start = lines.indexOf('safe-outputs:');
+  if (start < 0) return '';
+  let collecting = false;
+  const block = [];
+  for (const line of lines.slice(start + 1)) {
+    if (line && !/^\s/.test(line)) break;
+    const child = line.match(/^  ([\w-]+):\s*$/);
+    if (child) {
+      if (collecting) break;
+      collecting = child[1] === name;
+    } else if (collecting) {
+      block.push(line);
+    }
+  }
+  return collecting ? block.join('\n') : '';
+}
+
 test('unsupported capability disclosure keeps source issue held and creates a stable linked feature request', () => {
   const result = classifyCapabilities(['ocean', 'crystal-forests'], catalog);
   assert.deepEqual(result, { supported: ['ocean'], unsupported: ['crystal-forests'] });
@@ -38,8 +57,8 @@ test('unsupported-capability intake scopes its GitHub App token to issue-only sa
   const intakeLock = readFileSync(new URL('../../.github/workflows/planet-feature-request-factory.lock.yml', import.meta.url), 'utf8');
   assert.match(intake, /safe-outputs:\s+github-app:/);
   assert.match(intake, /ACADEMYVERSO_TRIAGE_APP_PRIVATE_KEY/);
-  assert.match(intake, /add-comment:[\s\S]*?pull-requests: false/);
-  assert.match(intake, /add-labels:[\s\S]*?pull-requests: false/);
+  assert.match(safeOutputBlock(intake, 'add-comment'), /pull-requests: false/);
+  assert.match(safeOutputBlock(intake, 'add-labels'), /pull-requests: false/);
   assert.match(intakeLock, /Generate GitHub App token/);
   const safeOutputToken = [...intakeLock.matchAll(/- name: Generate GitHub App token\r?\n        id: safe-outputs-app-token[\s\S]*?(?=\r?\n      - name: )/g)]
     .at(-1)?.[0] ?? '';
@@ -50,6 +69,12 @@ test('unsupported-capability intake scopes its GitHub App token to issue-only sa
   const permissions = intakeLock.match(/# Permissions for the safe_outputs job[\s\S]*?permissions:\r?\n((?:\s{6}[\w-]+:.*\r?\n)+)/)?.[1] ?? '';
   assert.match(permissions, /issues: write/);
   assert.doesNotMatch(permissions, /pull-requests: write/);
+});
+
+test('issue-only safe-output assertions cannot borrow a sibling block permission', () => {
+  const siblingFixture = `safe-outputs:\n  add-comment:\n    pull-requests: true\n  add-labels:\n    pull-requests: false\n`;
+  assert.doesNotMatch(safeOutputBlock(siblingFixture, 'add-comment'), /pull-requests: false/);
+  assert.match(safeOutputBlock(siblingFixture, 'add-labels'), /pull-requests: false/);
 });
 
 test('feature triage preserves original text and appends a linked refined specification', () => {
@@ -110,6 +135,8 @@ test('feature risk decision workflow consumes the Haiku event and only emits an 
   assert.ok(haikuWorkflowName);
   assert.match(workflow, new RegExp(`workflows: \\["${haikuWorkflowName}"\\]`));
   assert.match(workflow, /Feature Haiku review receipt: v1/);
+  assert.match(workflow, /current base and head SHAs/);
+  assert.match(workflow, /Base SHA: <40-64 hex characters>/);
   assert.match(workflow, /copilot\/gpt-6-luna/);
   assert.match(workflow, /pull-requests: read/);
   assert.match(workflow, /issues: read/);
@@ -123,6 +150,7 @@ test('feature risk decision workflow consumes the Haiku event and only emits an 
   assert.doesNotMatch(workflow, /merge-pull-request:|approve-pull-request:/);
   const haiku = read('../../.github/workflows/planet-feature-haiku-review.md');
   assert.match(haiku, /Feature Haiku review receipt: v1/);
+  assert.match(haiku, /Base SHA: <40-64 hex characters>/);
   assert.match(haiku, /Findings: <non-negative integer, or unknown>/);
   assert.match(haiku, /Do not use shell, read the checked-out workspace/);
   assert.match(haiku, /bash: false/);
@@ -208,6 +236,21 @@ test('risk decisions serialize all revisions of the same PR source branch', () =
   assert.match(workflow, /queue: max/);
   assert.match(workflowLock, /group:\s*planet-feature-risk-\$\{\{\s*github\.event\.workflow_run\.head_repository\.full_name\s*\}\}-\$\{\{\s*github\.event\.workflow_run\.head_branch\s*\}\}/);
   assert.match(workflowLock, /queue: max/);
+});
+
+test('risk decision workflow source and lock pin trusted checkouts without persisted credentials', () => {
+  const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
+  const workflow = read('../../.github/workflows/planet-feature-risk-decision.md');
+  const lock = read('../../.github/workflows/planet-feature-risk-decision.lock.yml');
+  const expectedCheckout = 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1';
+  for (const [content, label] of [[workflow, 'workflow source'], [lock, 'generated lock']]) {
+    const steps = content.split(/(?=^\s+- name:)/gm).filter(step => /^\s+- name: Check out trusted default-branch/.test(step));
+    assert.equal(steps.length, 2, `${label} should have two trusted default-branch checkouts`);
+    for (const step of steps) {
+      assert.match(step, new RegExp(`uses: ${expectedCheckout}`), `${label} should pin the checkout action`);
+      assert.match(step, /persist-credentials: false/, `${label} must not persist the token in Git config`);
+    }
+  }
 });
 
 test('risk decision workflow is limited to the feature generator and Codex work branches', () => {

@@ -20,22 +20,23 @@ function validActorComment({ body, login }) {
 export function parseHaikuReceipt(comment) {
   if (!validActorComment(comment) || !/^Feature Haiku review receipt: v1$/m.test(comment.body)) return null;
   const pr = field(comment.body, 'PR', '#[1-9]\\d*');
+  const baseSha = field(comment.body, 'Base SHA', '[0-9a-f]{40,64}');
   const headSha = field(comment.body, 'Head SHA', '[0-9a-f]{40,64}');
   const count = field(comment.body, 'Findings', '\\d+|unknown');
   const disposition = field(comment.body, 'Disposition', 'clear|findings|unbound');
-  if (!pr || !headSha || !count || !disposition) return null;
+  if (!pr || !baseSha || !headSha || !count || !disposition) return null;
   const findings = count === 'unknown' ? null : Number(count);
   if (findings !== null && (!Number.isSafeInteger(findings) || findings < 0)) return null;
   if ((disposition === 'clear' && findings !== 0) || (disposition === 'findings' && !(findings > 0))) return null;
-  return { pr: Number(pr.slice(1)), headSha: headSha.toLowerCase(), findings, disposition, reviewer: bot };
+  return { pr: Number(pr.slice(1)), baseSha: baseSha.toLowerCase(), headSha: headSha.toLowerCase(), findings, disposition, reviewer: bot };
 }
 
-export function selectHaikuReviewReceipt(comments, pr, headSha) {
+export function selectHaikuReviewReceipt(comments, pr, headSha, baseSha) {
   if (!Array.isArray(comments)) return null;
   const receipts = comments.map(comment => parseHaikuReceipt({ body: comment.body, login: comment.user?.login }))
-    .filter(receipt => receipt?.pr === pr && receipt.headSha === headSha);
+    .filter(receipt => receipt?.pr === pr && receipt.headSha === headSha && receipt.baseSha === baseSha);
   if (!receipts.length) return null;
-  const decisions = new Set(receipts.map(receipt => JSON.stringify([receipt.reviewer, receipt.findings, receipt.disposition])));
+  const decisions = new Set(receipts.map(receipt => JSON.stringify([receipt.reviewer, receipt.baseSha, receipt.findings, receipt.disposition])));
   return decisions.size === 1 ? receipts[0] : null;
 }
 
@@ -43,22 +44,23 @@ export function parseRiskDecisionReceipt(comment) {
   if (!validActorComment(comment) || !/^Planet feature risk decision receipt: v1$/m.test(comment.body)) return null;
   const pr = field(comment.body, 'PR', '#[1-9]\\d*');
   const runId = field(comment.body, 'Run ID', '[1-9]\\d*');
+  const baseSha = field(comment.body, 'Base SHA', '[0-9a-f]{40,64}');
   const headSha = field(comment.body, 'Head SHA', '[0-9a-f]{40,64}');
   const risk = field(comment.body, 'Risk', 'low|medium|high|critical|unknown');
   const recommendation = field(comment.body, 'Human review recommendation', 'required|not-required');
   const count = field(comment.body, 'Haiku findings', '\\d+|unknown');
-  if (!pr || !runId || !headSha || !risk || !recommendation || !count) return null;
+  if (!pr || !runId || !baseSha || !headSha || !risk || !recommendation || !count) return null;
   const haikuFindings = count === 'unknown' ? null : Number(count);
   if (haikuFindings !== null && (!Number.isSafeInteger(haikuFindings) || haikuFindings < 0)) return null;
-  return { pr: Number(pr.slice(1)), runId, headSha: headSha.toLowerCase(), risk, recommendation, haikuFindings };
+  return { pr: Number(pr.slice(1)), runId, baseSha: baseSha.toLowerCase(), headSha: headSha.toLowerCase(), risk, recommendation, haikuFindings };
 }
 
-export function selectRiskDecisionReceipt(comments, pr, headSha, runId) {
+export function selectRiskDecisionReceipt(comments, pr, headSha, baseSha, runId) {
   if (!Array.isArray(comments)) return null;
   const receipts = comments.map(comment => parseRiskDecisionReceipt({ body: comment.body, login: comment.user?.login }))
-    .filter(receipt => receipt?.pr === pr && receipt.headSha === headSha && receipt.runId === String(runId));
+    .filter(receipt => receipt?.pr === pr && receipt.headSha === headSha && receipt.baseSha === baseSha && receipt.runId === String(runId));
   if (!receipts.length) return null;
-  const decisions = new Set(receipts.map(receipt => JSON.stringify([receipt.risk, receipt.recommendation, receipt.haikuFindings])));
+  const decisions = new Set(receipts.map(receipt => JSON.stringify([receipt.baseSha, receipt.risk, receipt.recommendation, receipt.haikuFindings])));
   return decisions.size === 1 ? receipts[0] : null;
 }
 
@@ -93,11 +95,12 @@ function classifyPaths(files) {
 
 export function evaluateFeatureRiskGate({ haikuReceipt, riskReceipt, pullRequest, runId, files, repository, branchProtection, checkRuns, statuses = [], reviews }) {
   const sha = pullRequest?.headSha?.toLowerCase();
-  const validPr = Number.isSafeInteger(pullRequest?.number) && pullRequest.number > 0 && SHA.test(sha ?? '') &&
+  const baseSha = pullRequest?.baseSha?.toLowerCase();
+  const validPr = Number.isSafeInteger(pullRequest?.number) && pullRequest.number > 0 && SHA.test(baseSha ?? '') && SHA.test(sha ?? '') &&
     pullRequest.draft !== true && Array.isArray(pullRequest.labels) && pullRequest.labels.includes('agent-proposed');
-  const haikuMatches = validPr && haikuReceipt?.pr === pullRequest.number && haikuReceipt?.headSha === sha &&
+  const haikuMatches = validPr && haikuReceipt?.pr === pullRequest.number && haikuReceipt?.baseSha === baseSha && haikuReceipt?.headSha === sha &&
     haikuReceipt?.reviewer === bot && haikuReceipt?.disposition === 'clear' && haikuReceipt.findings === 0;
-  const riskReceiptMatches = validPr && riskReceipt?.pr === pullRequest.number && riskReceipt?.headSha === sha &&
+  const riskReceiptMatches = validPr && riskReceipt?.pr === pullRequest.number && riskReceipt?.baseSha === baseSha && riskReceipt?.headSha === sha &&
     riskReceipt?.runId === String(runId);
   const riskDecisionEscalates = !riskReceiptMatches || riskReceipt.risk !== 'low' || riskReceipt.recommendation !== 'not-required' ||
     riskReceipt.haikuFindings !== 0 || riskReceipt.haikuFindings !== haikuReceipt?.findings;
@@ -261,18 +264,19 @@ export async function runFeatureRiskGate({ env = process.env, event: suppliedEve
     return unavailableDecision;
   }
   const sha = pr.head?.sha?.toLowerCase();
-  const riskReceipt = selectRiskDecisionReceipt(comments, issueNumber, upstreamSha, runId);
+  const baseSha = pr.base?.sha?.toLowerCase();
+  const riskReceipt = selectRiskDecisionReceipt(comments, issueNumber, upstreamSha, baseSha, runId);
   const [protectionResult, checksResult, statusesResult] = await Promise.all([
     requestJson(`${api}/branches/${encodeURIComponent(pr.base?.ref ?? '')}/protection`, token, fetchImpl),
     SHA.test(sha ?? '') ? requestJson(`${api}/commits/${sha}/check-runs`, token, fetchImpl) : Promise.resolve({ data: null }),
     SHA.test(sha ?? '') ? requestJson(`${api}/commits/${sha}/statuses`, token, fetchImpl) : Promise.resolve({ data: null })
   ]);
-  const haikuReceipt = selectHaikuReviewReceipt(comments, issueNumber, sha);
+  const haikuReceipt = selectHaikuReviewReceipt(comments, issueNumber, sha, baseSha);
   const decision = evaluateFeatureRiskGate({
     haikuReceipt,
     riskReceipt,
     runId,
-    pullRequest: { number: pr.number, headSha: sha, author: pr.user?.login, baseBranch: pr.base?.ref, draft: pr.draft, labels: (pr.labels ?? []).map(label => label.name) },
+    pullRequest: { number: pr.number, baseSha, headSha: sha, author: pr.user?.login, baseBranch: pr.base?.ref, draft: pr.draft, labels: (pr.labels ?? []).map(label => label.name) },
     files,
     repository,
     branchProtection: protectionResult.data,
