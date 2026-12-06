@@ -126,6 +126,14 @@ test('trusted feature-intake App may provide both source-link and original-body 
  assert.equal(result.action,'replay');
  assert.equal(result.sourceBodySha256,bodySha);
 });
+test('trusted feature-source markers escaped by Markdown remain bound to the exact source digest',()=>{
+ const escapedComment=`\\[planet-feature-source:v1\\]\nfeature-request: #44\nsource-issue: 18\nsource-body-sha256: ${bodySha}`;
+ const result=authorizeDeploymentReplay({...input(),sourceComments:[{user:'triage-bot[bot]',body:escapedComment}]});
+ assert.equal(result.action,'replay');
+ assert.equal(result.sourceBodySha256,bodySha);
+ assert.throws(()=>authorizeDeploymentReplay({...input(),sourceComments:[{user:'untrusted[bot]',body:escapedComment}]}),/snapshot|link/i);
+ assert.throws(()=>authorizeDeploymentReplay({...input(),sourceComments:[{user:'triage-bot[bot]',body:escapedComment.replace(bodySha,'0'.repeat(64))}]}),/snapshot|link/i);
+});
 
 test('replay rejects unrelated, failed, unmerged, or non-ancestor deployment candidates', () => {
   for (const change of [
