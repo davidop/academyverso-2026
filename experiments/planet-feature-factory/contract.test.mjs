@@ -75,6 +75,30 @@ test('feature triage admits app-created issues and supports an issue-number-boun
   assert.match(triage, /does not approve implementation/i);
 });
 
+test('held source intake supports issue-number-bound guarded replay', () => {
+  const intake = readFileSync(new URL('../../.github/workflows/planet-feature-request-factory.md', import.meta.url), 'utf8');
+  const lock = readFileSync(new URL('../../.github/workflows/planet-feature-request-factory.lock.yml', import.meta.url), 'utf8');
+  assert.match(intake, /issues:\s*\r?\n\s*types: \[opened, reopened\]/);
+  assert.match(intake, /workflow_dispatch:\s*\r?\n\s*inputs:\s*\r?\n\s*issue_number:[\s\S]*?required: true[\s\S]*?type: number/);
+  assert.match(intake, /job-discriminator: \$\{\{ inputs\.issue_number \|\| github\.event\.issue\.number \|\| github\.run_id \}\}/);
+  assert.match(intake, /github\.event_name == 'workflow_dispatch' && inputs\.issue_number > 0/);
+  assert.match(intake, /actions\/github-script@v\d[\s\S]*?github\.rest\.issues\.get/);
+  assert.match(intake, /issue\.state !== 'open'/);
+  assert.match(intake, /issue\.pull_request/);
+  assert.match(intake, /labels\.has\('cosmic-object'\)/);
+  assert.match(intake, /labels\.has\('planet:held'\)/);
+  assert.match(intake, /### Tipo de objeto[\s\S]*?### Alias del explorador[\s\S]*?### Nombre del objeto[\s\S]*?### Descripción creativa/);
+  assert.match(intake, /source_body_sha256/);
+  assert.match(intake, /manual replay target must still have `planet:held`/i);
+  assert.match(intake, /SHA-256 of the current issue body matches the trusted source snapshot/i);
+  assert.match(intake, /If any capability is unsupported, the result is uncertain,[\s\S]*add only `planet:held`; never add the approval label/);
+  for (const output of ['add-comment', 'add-labels', 'remove-labels']) {
+    assert.match(safeOutputBlock(intake, output), /target: "\$\{\{ inputs\.issue_number \|\| github\.event\.issue\.number \}\}"/);
+  }
+  assert.match(lock, /github\.event_name == 'workflow_dispatch' && inputs\.issue_number > 0/);
+  assert.match(lock, /github\.rest\.issues\.get/);
+  assert.match(lock, /labels\.has\('planet:held'\)/);
+});
 test('unsupported-capability intake scopes its GitHub App token to issue-only safe outputs', () => {
   const intake = readFileSync(new URL('../../.github/workflows/planet-feature-request-factory.md', import.meta.url), 'utf8');
   const intakeLock = readFileSync(new URL('../../.github/workflows/planet-feature-request-factory.lock.yml', import.meta.url), 'utf8');
