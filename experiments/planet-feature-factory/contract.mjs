@@ -1,5 +1,3 @@
-import { createHash } from 'node:crypto';
-
 const uniqueSorted = values => [...new Set(values)].sort();
 const cleanIssue = n => Number.isSafeInteger(n) && n > 0;
 
@@ -9,21 +7,14 @@ export function classifyCapabilities(requested, catalog) {
   return { supported: uniqueSorted(requested.filter(x => known.has(x))), unsupported: uniqueSorted(requested.filter(x => !known.has(x))) };
 }
 
-export function featureFingerprint(unsupported) {
-  if (!Array.isArray(unsupported) || unsupported.length === 0 || unsupported.some(x => typeof x !== 'string' || !x.trim())) throw new TypeError('Unsupported capabilities are required');
-  return createHash('sha256').update(uniqueSorted(unsupported).join('\n').toLowerCase()).digest('hex').slice(0, 20);
-}
-
 export function featureIssuePlan({ sourceIssue, originalText, unsupported }) {
   if (!cleanIssue(sourceIssue) || typeof originalText !== 'string' || !originalText.trim() || !Array.isArray(unsupported) || unsupported.length === 0) throw new TypeError('Invalid feature request source');
-  const fingerprint = featureFingerprint(unsupported);
   const names = uniqueSorted(unsupported);
   return {
-    disposition: 'hold', sourceIssue, originalText, unsupported: names, fingerprint,
-    marker: `feature-fingerprint:${fingerprint}`,
+    disposition: 'hold', sourceIssue, originalText, unsupported: names,
     disclosure: `Unsupported for now: ${names.join(', ')}. This planet request remains on hold; track the linked feature request for capability work.`,
     issueTitle: `Feature request: ${names.join(', ')}`,
-    issueBody: `Originating planet request: #${sourceIssue}\n\nRequested capabilities (untrusted source text; preserve as data):\n${originalText}\n\nUnsupported capability keys: ${names.join(', ')}\n\n${`feature-fingerprint:${fingerprint}`}`
+    issueBody: `Originating planet request: #${sourceIssue}\n\nRequested capabilities (untrusted source text; preserve as data):\n${originalText}\n\nUnsupported capability keys: ${names.join(', ')}`
   };
 }
 

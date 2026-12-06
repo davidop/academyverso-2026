@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { classifyCapabilities, featureFingerprint, featureIssuePlan, refinedSpecification, implementationPlan, reviewPlan, classifyRisk, autoMergePlan, featureReviewDecision, deploymentReplay } from './contract.mjs';
+import { classifyCapabilities, featureIssuePlan, refinedSpecification, implementationPlan, reviewPlan, classifyRisk, autoMergePlan, featureReviewDecision, deploymentReplay } from './contract.mjs';
 import { ARCHETYPES, FEATURES, TYPES } from '../../web/worlds/spec.mjs';
 
 test('capability intake uses a catalog synchronized with WorldSpec and identifies unrenderable #120/#124 semantics', () => {
@@ -39,9 +39,9 @@ test('unsupported capability disclosure keeps source issue held and creates a st
   assert.equal(plan.disposition, 'hold');
   assert.equal(plan.originalText, 'Ocean + crystal forests');
   assert.match(plan.disclosure, /crystal-forests/);
-  assert.equal(plan.fingerprint, featureFingerprint(result.unsupported));
+  assert.equal('fingerprint' in plan, false);
+  assert.doesNotMatch(plan.issueBody, /feature-fingerprint:/);
   const duplicate = featureIssuePlan({ sourceIssue: 19, originalText: 'different phrasing', unsupported: result.unsupported });
-  assert.equal(duplicate.fingerprint, plan.fingerprint);
   assert.equal(duplicate.issueTitle, plan.issueTitle);
 });
 
@@ -50,6 +50,9 @@ test('uncertain capability coverage stays hold-only and feature requests dedupli
   assert.match(intake, /If any capability is unsupported, the result is uncertain,[\s\S]*add only `planet:held`; never add the approval label/);
   assert.match(intake, /title uses only canonical unsupported capability keys in sorted order/);
   assert.match(intake, /deduplicate-by-title: true/);
+  assert.doesNotMatch(intake, /feature-fingerprint|sha256-prefix/);
+  assert.match(intake, /Source issue body SHA-256: <source_body_sha256 from the trusted snapshot file>/);
+  assert.match(intake, /source-body-sha256: <the exact trusted digest above>/);
 });
 
 test('unsupported feature issue markers use one valid GH AW temporary ID', () => {
