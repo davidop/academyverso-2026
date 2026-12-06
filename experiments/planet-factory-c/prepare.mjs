@@ -102,7 +102,7 @@ export function prepareProposal(event,kind='valid',{approvedBodySha256}={}){
     parsed=prepareRawIssue(projectedFields);
    }else parsed=prepareRawIssue(rawFields(i.body));
   }catch(e){if(e instanceof ProposalRejected)throw e;reject(e.message)}
-  return {source:'issue',issue_number:i.number,body_sha256:digest(i.body),...(parsed.fields||{}),hold_reason:parsed.hold_reason,...(event.action==='deployment_replay'?{deployment_replay:event.deploymentReplay,...(approval?{approved_scope:{kind:'static_visual_lore',capabilities:approval.capabilities,out_of_scope:approval.outOfScope,source_body_sha256:event.deploymentReplay.sourceBodySha256,approval_sha256:approval.fingerprint}}:{})}:{})};
+  return {source:'issue',issue_number:i.number,body_sha256:digest(i.body),...(parsed.fields||{}),hold_reason:parsed.hold_reason,...(event.action==='deployment_replay'?{deployment_replay:event.deploymentReplay,...(approval?{approved_scope:{kind:approval.kind||'static_visual_lore',capabilities:approval.capabilities,out_of_scope:approval.outOfScope,source_body_sha256:event.deploymentReplay.sourceBodySha256,approval_sha256:approval.fingerprint}}:{})}:{})};
  }
  const choices={valid:'fixture.json',unsupported:'fixture-negative.json',reject:'fixture-reject.json'};
  if(!Object.hasOwn(choices,kind))throw Error('Unknown fixture');

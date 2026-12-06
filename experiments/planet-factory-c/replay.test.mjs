@@ -214,6 +214,24 @@ test('trusted scope approval projects only the exact static allowlist and binds 
   [{...trusted,body:approvalBody+'\nnotes: not canonical'}]
  ]) assert.throws(()=>authorizeDeploymentReplay({...input(),scopeApprovalComments:comments,trustedScopeApprover:'svg153'}),/scope approval|trusted maintainer/i);
 });
+test('trusted planetary feature replay accepts only the approved honeycomb and moon scope',()=>{
+ const planetBody='### Tipo de objeto\n\nplaneta\n\n### Alias del explorador\n\nhachiLacajaambar\n\n### Nombre del objeto\n\nhachiLacajaambar\n\n### Descripción creativa\n\nUn planeta con dos lunas y con color ambar. Como decoración una estructura geomética repetitiva de exagonos simulando a un panal de abejas';
+ const digest=sourceBodySha256(planetBody);
+ const source={number:156,state:'open',body:planetBody,labels:['cosmic-object','planet:held']};
+ const feature={number:191,state:'closed',body:`Originating planet request: #156\nSource issue body SHA-256: ${digest}\n`,labels:['feature-request','feature:approved-for-implementation']};
+ const pull={number:193,merged:true,mergeCommitSha:mergeSha,body:'Closes #191',labels:['agent-proposed']};
+ const approval=`<!-- academyverso-planet-scope-approval:v1 -->\nfeature-issue: #191\nsource-issue: #156\nsource-body-sha256: ${digest}\napproved-capabilities: honeycomb,moon\nout-of-scope: arbitrary_geometry,dynamic_geometry,executable_code,external_assets,placement_controls,shader_execution,user_supplied_geometry\nprojection-body-base64: ${Buffer.from(planetBody).toString('base64url')}`;
+ const result=authorizeDeploymentReplay({...input(),featureIssue:feature,sourceIssue:source,pr:pull,
+  sourceComments:[{user:'triage-bot[bot]',body:`[planet-feature-source:v1]\nfeature-request: #191\nsource-issue: 156\nsource-body-sha256: ${digest}\n${sourceSnapshotComment(156,digest)}`}],
+  scopeApprovalComments:[{user:'svg153',authorAssociation:'COLLABORATOR',body:approval}],trustedTriageBot:'triage-bot[bot]'});
+ assert.deepEqual(result.approvedScope.capabilities,['honeycomb','moon']);
+ assert.deepEqual(result.approvedScope.outOfScope,['arbitrary_geometry','dynamic_geometry','executable_code','external_assets','placement_controls','shader_execution','user_supplied_geometry']);
+ assert.equal(result.approvedScope.kind,'planetary_honeycomb');
+ assert.equal(result.approvedScope.projectionBody,planetBody);
+ assert.throws(()=>authorizeDeploymentReplay({...input(),featureIssue:feature,sourceIssue:source,pr:pull,
+  sourceComments:[{user:'triage-bot[bot]',body:`[planet-feature-source:v1]\nfeature-request: #191\nsource-issue: 156\nsource-body-sha256: ${digest}\n${sourceSnapshotComment(156,digest)}`}],
+  scopeApprovalComments:[{user:'svg153',authorAssociation:'COLLABORATOR',body:approval.replace('honeycomb,moon','honeycomb,external_data')}],trustedTriageBot:'triage-bot[bot]'}),/scope approval/i);
+});
 test('approved feature replay stays blocked until its exact structured scope approval exists',()=>{
  const approvedFeature={...featureIssue,labels:['feature-request','feature:approved-for-implementation']};
  assert.throws(()=>authorizeDeploymentReplay({...input(),featureIssue:approvedFeature}),/scope approval/i);
