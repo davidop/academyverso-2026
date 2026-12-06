@@ -13,6 +13,25 @@ test('capability intake uses a catalog synchronized with WorldSpec and identifie
 });
 
 const catalog = ['ocean', 'three-moons'];
+function safeOutputBlock(yaml, name) {
+  const lines = yaml.split(/\r?\n/);
+  const start = lines.indexOf('safe-outputs:');
+  if (start < 0) return '';
+  let collecting = false;
+  const block = [];
+  for (const line of lines.slice(start + 1)) {
+    if (line && !/^\s/.test(line)) break;
+    const child = line.match(/^  ([\w-]+):\s*$/);
+    if (child) {
+      if (collecting) break;
+      collecting = child[1] === name;
+    } else if (collecting) {
+      block.push(line);
+    }
+  }
+  return collecting ? block.join('\n') : '';
+}
+
 test('unsupported capability disclosure keeps source issue held and creates a stable linked feature request', () => {
   const result = classifyCapabilities(['ocean', 'crystal-forests'], catalog);
   assert.deepEqual(result, { supported: ['ocean'], unsupported: ['crystal-forests'] });
@@ -31,6 +50,31 @@ test('uncertain capability coverage stays hold-only and feature requests dedupli
   assert.match(intake, /If any capability is unsupported, the result is uncertain,[\s\S]*add only `planet:held`; never add the approval label/);
   assert.match(intake, /title uses only canonical unsupported capability keys in sorted order/);
   assert.match(intake, /deduplicate-by-title: true/);
+});
+
+test('unsupported-capability intake scopes its GitHub App token to issue-only safe outputs', () => {
+  const intake = readFileSync(new URL('../../.github/workflows/planet-feature-request-factory.md', import.meta.url), 'utf8');
+  const intakeLock = readFileSync(new URL('../../.github/workflows/planet-feature-request-factory.lock.yml', import.meta.url), 'utf8');
+  assert.match(intake, /safe-outputs:\s+github-app:/);
+  assert.match(intake, /ACADEMYVERSO_TRIAGE_APP_PRIVATE_KEY/);
+  assert.match(safeOutputBlock(intake, 'add-comment'), /pull-requests: false/);
+  assert.match(safeOutputBlock(intake, 'add-labels'), /pull-requests: false/);
+  assert.match(intakeLock, /Generate GitHub App token/);
+  const safeOutputToken = [...intakeLock.matchAll(/- name: Generate GitHub App token\r?\n        id: safe-outputs-app-token[\s\S]*?(?=\r?\n      - name: )/g)]
+    .at(-1)?.[0] ?? '';
+  const tokenPermissions = [...safeOutputToken.matchAll(/^\s+permission-[\w-]+:\s+\w+/gm)]
+    .map(([permission]) => permission.trim())
+    .sort();
+  assert.deepEqual(tokenPermissions, ['permission-issues: write']);
+  const permissions = intakeLock.match(/# Permissions for the safe_outputs job[\s\S]*?permissions:\r?\n((?:\s{6}[\w-]+:.*\r?\n)+)/)?.[1] ?? '';
+  assert.match(permissions, /issues: write/);
+  assert.doesNotMatch(permissions, /pull-requests: write/);
+});
+
+test('issue-only safe-output assertions cannot borrow a sibling block permission', () => {
+  const siblingFixture = `safe-outputs:\n  add-comment:\n    pull-requests: true\n  add-labels:\n    pull-requests: false\n`;
+  assert.doesNotMatch(safeOutputBlock(siblingFixture, 'add-comment'), /pull-requests: false/);
+  assert.match(safeOutputBlock(siblingFixture, 'add-labels'), /pull-requests: false/);
 });
 
 test('feature triage preserves original text and appends a linked refined specification', () => {
@@ -84,16 +128,21 @@ test('feature review decision is bound to the exact SHA and requires clean Haiku
 test('feature risk decision workflow consumes the Haiku event and only emits an advisory exact-SHA decision', () => {
   const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
   const workflow = read('../../.github/workflows/planet-feature-risk-decision.md');
+  const riskLock = read('../../.github/workflows/planet-feature-risk-decision.lock.yml');
   const haikuLock = read('../../.github/workflows/planet-feature-haiku-review.lock.yml');
   const haikuWorkflowName = haikuLock.match(/^name: ["']?(.+?)["']?\s*$/m)?.[1];
   assert.match(workflow, /workflow_run:/);
   assert.ok(haikuWorkflowName);
   assert.match(workflow, new RegExp(`workflows: \\["${haikuWorkflowName}"\\]`));
-  assert.match(workflow, /branches: \['planet-feature\/\*\*', 'codex\/\*\*'\]/);
   assert.match(workflow, /Feature Haiku review receipt: v1/);
+  assert.match(workflow, /current base and head SHAs/);
+  assert.match(workflow, /Base SHA: <40-64 hex characters>/);
   assert.match(workflow, /copilot\/gpt-6-luna/);
   assert.match(workflow, /pull-requests: read/);
   assert.match(workflow, /issues: read/);
+  assert.match(workflow, /actions: read/);
+  assert.match(workflow, /toolsets: \[actions, issues, pull_requests\]/);
+  assert.match(riskLock, /"GITHUB_TOOLSETS":\s*"actions,issues,pull_requests"/);
   assert.match(workflow, /add-comment:/);
   assert.match(workflow, /Human review recommendation: required/);
   assert.match(workflow, /exact head SHA/i);
@@ -101,7 +150,165 @@ test('feature risk decision workflow consumes the Haiku event and only emits an 
   assert.doesNotMatch(workflow, /merge-pull-request:|approve-pull-request:/);
   const haiku = read('../../.github/workflows/planet-feature-haiku-review.md');
   assert.match(haiku, /Feature Haiku review receipt: v1/);
+  assert.match(haiku, /Base SHA: <40-64 hex characters>/);
   assert.match(haiku, /Findings: <non-negative integer, or unknown>/);
+  assert.match(haiku, /Do not use shell, read the checked-out workspace/);
+  assert.match(haiku, /bash: false/);
+  assert.match(haiku, /cli-proxy: false/);
+  assert.match(haiku, /github: false/);
+  assert.match(haiku, /args: \["--tools", ""\]/);
+  assert.match(haiku, /bash: false/);
+  const shellQuotedEmptyTools = String.fromCharCode(39, 92, 39, 39, 39, 92, 39, 39);
+  assert.ok(haikuLock.includes(`--tools ${shellQuotedEmptyTools} --mcp-config`));
+  assert.equal((haikuLock.match(/--disallowed-tools/g) ?? []).length, 1);
+  assert.doesNotMatch(haikuLock, /mcp__github|mcp__github__|get_pull_request_diff|pull_request_read/);
+  assert.match(haiku, /read_bound_pr_diff/);
+  assert.match(haiku, /call `report_incomplete`/);
+  assert.match(haiku, /emit no findings or receipt/);
+  assert.match(haiku, /EXPECTED_HEAD_SHA/);
+  assert.match(haiku, /EXPECTED_BASE_SHA/);
+  assert.match(haiku, /github\.event\.pull_request\.base\.sha/);
+  assert.match(haiku, /github\.event\.pull_request\.head\.sha/);
+  const diffReader = read('../../experiments/planet-feature-factory/read-bound-pr-diff.cjs');
+  assert.match(diffReader, /application\/vnd\.github\.diff/);
+  assert.match(diffReader, /compare\/\$\{expectedBaseSHA\}\.\.\.\$\{expectedHeadSHA\}/);
+  assert.match(diffReader, /MAX_CHUNK_BYTES = 8000/);
+  assert.match(diffReader, /MAX_DIFF_BYTES = 2_000_000/);
+});
+
+test('risk decision stays on the trusted workflow-run boundary', () => {
+  const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
+  const workflow = read('../../.github/workflows/planet-feature-risk-decision.md');
+  const workflowLock = read('../../.github/workflows/planet-feature-risk-decision.lock.yml');
+  const sourceTrigger = workflow.match(/^on:\r?\n([\s\S]*?)(?=^concurrency:)/m)?.[1] ?? '';
+  const lockTrigger = workflowLock.match(/^on:\r?\n([\s\S]*?)(?=^[\w-]+:)/m)?.[1] ?? '';
+  const triggerNames = trigger => [...trigger.matchAll(/^  ([\w-]+):/gm)].map(([, name]) => name);
+  assert.deepEqual(triggerNames(sourceTrigger), ['workflow_run']);
+  assert.deepEqual(triggerNames(lockTrigger), ['workflow_run']);
+
+  for (const [content, job] of [
+    [workflow, 'resolve-pr'],
+    [workflow, 'fail-closed-risk'],
+    [workflowLock, 'resolve-pr'],
+    [workflowLock, 'fail-closed-risk']
+  ]) {
+    const section = content.match(new RegExp(`^  ${job}:\\r?\\n([\\s\\S]*?)(?=^  [\\w-]+:|^safe[-_]outputs:)`, 'm'))?.[1] ?? '';
+    const checkoutSteps = section.split(/(?=^\s+- name:)/gm).filter(step =>
+      /^\s+- name: Check out trusted default-branch/m.test(step) && /^\s+uses: actions\/checkout@/m.test(step));
+    assert.equal(checkoutSteps.length, 1, `${job} should have one trusted checkout in ${content === workflow ? 'workflow source' : 'generated lock'}`);
+    assert.match(checkoutSteps[0], /with:\r?\n(?:\s+[^\r\n]*\r?\n)*\s+ref:\s*\$\{\{\s*github\.event\.repository\.default_branch\s*\}\}/);
+  }
+});
+
+test('Haiku MCP loads an isolated trusted helper and relies on one generated native-tool deny flag', () => {
+  const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
+  const workflow = read('../../.github/workflows/planet-feature-haiku-review.md');
+  const workflowLock = read('../../.github/workflows/planet-feature-haiku-review.lock.yml');
+  const shellQuotedEmptyTools = String.fromCharCode(39, 92, 39, 39, 39, 92, 39, 39);
+
+  for (const [content, label] of [[workflow, 'workflow source'], [workflowLock, 'generated lock']]) {
+    assert.match(content, /Check out trusted default-branch helper/, `${label} must check out a trusted helper`);
+    assert.match(content, /ref:\s*\$\{\{\s*github\.event\.repository\.default_branch\s*\}\}/, `${label} must pin helper source to the default branch`);
+    assert.match(content, /path:\s*\.gh-aw-trusted-helper/, `${label} must use a workspace-relative checkout path supported by actions/checkout`);
+    assert.match(content, /Check trusted helper destination is absent/, `${label} must fail closed if PR-controlled content pre-creates the checkout path`);
+    assert.match(content, /Copy trusted helper to runner temp/, `${label} must copy the trusted helper before agent/MCP startup`);
+    assert.match(content, /RUNNER_TEMP[\s\S]{0,250}read-bound-pr-diff\.cjs/, `${label} must stage the helper under runner temp`);
+    assert.match(content, /process\.env\.RUNNER_TEMP[\s\S]{0,120}read-bound-pr-diff\.cjs/, `${label} must load the helper from runner temp`);
+    assert.doesNotMatch(content, /require\(`\$\{process\.env\.GITHUB_WORKSPACE\}\/\.gh-aw-trusted-helper/, `${label} must not execute helper code from the workspace`);
+    const guardIndex = content.indexOf('Check trusted helper destination is absent');
+    const checkoutIndex = content.indexOf('Check out trusted default-branch helper');
+    const copyIndex = content.indexOf('Copy trusted helper to runner temp');
+    assert.ok(guardIndex < checkoutIndex && checkoutIndex < copyIndex, `${label} must guard, check out, then isolate the helper in order`);
+  }
+
+  assert.match(workflow, /args:\s*\["--tools", ""\]/, 'the workflow must disable Claude built-in tools while retaining the separately scoped MCP reader');
+  assert.match(workflow, /bash:\s*false/, 'GH AW must keep shell access disabled independently of Claude tool availability');
+  assert.equal((workflowLock.match(/--disallowed-tools/g) ?? []).length, 1, 'GH AW must emit only its single generated native-tool deny flag');
+  assert.ok(workflowLock.includes(`--tools ${shellQuotedEmptyTools} --mcp-config`), 'generated Claude invocation must disable built-ins while keeping MCP separately available');
+  assert.doesNotMatch(workflowLock, /--allowed-tools mcp__mcpscripts,mcp__safeoutputs/, 'do not append a second, ambiguous allowlist');
+});
+
+test('risk decisions serialize all revisions of the same PR source branch', () => {
+  const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
+  const workflow = read('../../.github/workflows/planet-feature-risk-decision.md');
+  const workflowLock = read('../../.github/workflows/planet-feature-risk-decision.lock.yml');
+  assert.match(workflow, /concurrency:/);
+  assert.match(workflow, /group: planet-feature-risk-\$\{\{ github\.event\.workflow_run\.head_repository\.full_name \}\}-\$\{\{ github\.event\.workflow_run\.head_branch \}\}/);
+  assert.match(workflow, /cancel-in-progress: false/);
+  assert.match(workflow, /queue: max/);
+  assert.match(workflowLock, /group:\s*planet-feature-risk-\$\{\{\s*github\.event\.workflow_run\.head_repository\.full_name\s*\}\}-\$\{\{\s*github\.event\.workflow_run\.head_branch\s*\}\}/);
+  assert.match(workflowLock, /queue: max/);
+});
+
+test('risk decision workflow source and lock pin trusted checkouts without persisted credentials', () => {
+  const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
+  const workflow = read('../../.github/workflows/planet-feature-risk-decision.md');
+  const lock = read('../../.github/workflows/planet-feature-risk-decision.lock.yml');
+  const expectedCheckout = 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1';
+  for (const [content, label] of [[workflow, 'workflow source'], [lock, 'generated lock']]) {
+    const steps = content.split(/(?=^\s+- name:)/gm).filter(step => /^\s+- name: Check out trusted default-branch/.test(step));
+    assert.equal(steps.length, 2, `${label} should have two trusted default-branch checkouts`);
+    for (const step of steps) {
+      assert.match(step, new RegExp(`uses: ${expectedCheckout}`), `${label} should pin the checkout action`);
+      assert.match(step, /persist-credentials: false/, `${label} must not persist the token in Git config`);
+    }
+  }
+});
+
+test('risk decision workflow is limited to the feature generator and Codex work branches', () => {
+  const workflow = readFileSync(new URL('../../.github/workflows/planet-feature-risk-decision.md', import.meta.url), 'utf8');
+  const trigger = workflow.match(/workflow_run:[\s\S]*?^if:/m)?.[0] ?? '';
+  const branchFilters = [...trigger.matchAll(/^\s+- '([^']+)'$/gm)].map(([, branch]) => branch);
+  assert.deepEqual(branchFilters, ['codex/**', 'planet-feature/**']);
+});
+
+test('GH AW compiles the status-only detection gate into the generated job dependency', () => {
+  const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
+  const workflow = read('../../.github/workflows/planet-feature-risk-decision.md');
+  const workflowLock = read('../../.github/workflows/planet-feature-risk-decision.lock.yml');
+  const gateJob = workflowLock.match(/^  fail-closed-risk:\r?\n([\s\S]*?)(?=^  [\w-]+:\r?$)/m)?.[1] ?? '';
+  assert.match(workflow, /detection-gate: status-only/);
+  assert.match(gateJob, /^    needs:\r?\n      - agent\r?\n      - detection\r?\n      - resolve-pr\r?\n      - safe_outputs/m);
+  assert.doesNotMatch(gateJob, /detection-gate:/);
+});
+
+test('custom risk workflow jobs honor the feature-factory kill switch', () => {
+  const workflow = readFileSync(new URL('../../.github/workflows/planet-feature-risk-decision.md', import.meta.url), 'utf8');
+  const workflowLock = readFileSync(new URL('../../.github/workflows/planet-feature-risk-decision.lock.yml', import.meta.url), 'utf8');
+  const sourceResolver = workflow.match(/^  resolve-pr:\r?\n([\s\S]*?)(?=^  [\w-]+:|^safe-outputs:)/m)?.[1] ?? '';
+  const sourceGate = workflow.match(/^  fail-closed-risk:\r?\n([\s\S]*?)(?=^  [\w-]+:|^safe-outputs:)/m)?.[1] ?? '';
+  const lockResolver = workflowLock.match(/^  resolve-pr:\r?\n([\s\S]*?)(?=^  [\w-]+:|^safe_outputs:)/m)?.[1] ?? '';
+  const lockGate = workflowLock.match(/^  fail-closed-risk:\r?\n([\s\S]*?)(?=^  [\w-]+:|^safe_outputs:)/m)?.[1] ?? '';
+  const enabledSuccessfulRun = /if:[\s\S]*?vars\.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true'[\s\S]*?github\.event\.workflow_run\.conclusion == 'success'/s;
+  const enabledSuccessfulGate = /if:[\s\S]*?always\(\)[\s\S]*?vars\.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true'[\s\S]*?github\.event\.workflow_run\.conclusion == 'success'/s;
+  assert.match(sourceResolver, enabledSuccessfulRun);
+  assert.match(sourceGate, enabledSuccessfulGate);
+  assert.match(lockResolver, enabledSuccessfulRun);
+  assert.match(lockGate, enabledSuccessfulGate);
+});
+
+test('risk gate still publishes a failure check if exact PR resolution fails', () => {
+  const workflow = readFileSync(new URL('../../.github/workflows/planet-feature-risk-decision.md', import.meta.url), 'utf8');
+  const workflowLock = readFileSync(new URL('../../.github/workflows/planet-feature-risk-decision.lock.yml', import.meta.url), 'utf8');
+  const gateJob = workflowLock.match(/^  fail-closed-risk:\r?\n([\s\S]*?)(?=^  [\w-]+:\r?$)/m)?.[1] ?? '';
+  const sourceGateJob = workflow.match(/^  fail-closed-risk:\r?\n([\s\S]*?)(?=^  [\w-]+:\r?$|^safe-outputs:)/m)?.[1] ?? '';
+  assert.match(sourceGateJob, /if:[\s\S]*?always\(\)/);
+  assert.match(workflow, /PLANET_FEATURE_RESOLUTION_RESULT:\s*\$\{\{\s*needs\.resolve-pr\.result\s*\}\}/);
+  assert.match(gateJob, /if:[\s\S]*?always\(\)/);
+  assert.match(gateJob, /PLANET_FEATURE_RESOLUTION_RESULT:\s*\$\{\{\s*needs\.resolve-pr\.result\s*\}\}/);
+});
+
+test('trusted risk-decision jobs skip fork workflow runs in source and compiled lock', () => {
+  const workflow = readFileSync(new URL('../../.github/workflows/planet-feature-risk-decision.md', import.meta.url), 'utf8');
+  const workflowLock = readFileSync(new URL('../../.github/workflows/planet-feature-risk-decision.lock.yml', import.meta.url), 'utf8');
+  const jobBlock = (content, job) => content.match(new RegExp(`^  ${job}:\\r?\\n([\\s\\S]*?)(?=^  [\\w-]+:\\r?$|^safe[-_]outputs:)`, 'm'))?.[1] ?? '';
+  for (const [content, label] of [[workflow, 'source'], [workflowLock, 'compiled lock']]) {
+    for (const job of ['resolve-pr', 'fail-closed-risk']) {
+      const block = jobBlock(content, job);
+      assert.match(block, /github\.event\.workflow_run\.head_repository\.full_name == github\.repository/, `${label} ${job} must reject cross-repository runs`);
+      assert.match(block, /github\.event\.workflow_run\.head_repository\.fork == false/, `${label} ${job} must reject fork runs`);
+    }
+  }
 });
 
 test('post-deploy replay requires successful deployment for exact merged feature revision and is idempotent', () => {
@@ -120,7 +327,7 @@ test('owned workflow prompts and safe-output contracts keep every agent advisory
   const triage = read('../../.github/workflows/planet-feature-triage.md');
   const implement = read('../../.github/workflows/planet-feature-implementation.md');
   const review = read('../../.github/workflows/planet-feature-haiku-review.md');
-  const merge = read('../../.github/workflows/planet-feature-risk-gate.yml');
+  const merge = read('../../.github/workflows/planet-feature-risk-decision.md');
   const riskGate = read('./risk-gate.mjs');
   const coordinator = read('../../.github/workflows/planet-factory-c.yml');
   assert.match(request, /safe-outputs:/);
@@ -142,6 +349,9 @@ test('owned workflow prompts and safe-output contracts keep every agent advisory
   assert.match(review, /advisory/i);
   assert.doesNotMatch(review, /submit-pull-request-review:/);
   assert.match(merge, /workflow_run:/);
+  assert.match(merge, /resolve-workflow-run-pr\.mjs/);
+  assert.match(merge, /needs: \[agent, safe_outputs, resolve-pr\]/);
+  assert.match(merge, /target: "\$\{\{ needs\.resolve-pr\.outputs\.pr_number \}\}"/);
   assert.match(riskGate, /unclassified/i);
   assert.match(riskGate, /allow_auto_merge/);
   assert.match(merge, /pull-requests:\s*write/);
@@ -152,4 +362,16 @@ test('owned workflow prompts and safe-output contracts keep every agent advisory
   assert.match(coordinator, /github\.event\.sender\.login == vars\.ACADEMYVERSO_TRIAGE_BOT/);
   assert.doesNotMatch(coordinator, /github\.event\.action == 'opened'/);
   assert.match(coordinator, /replay_admitted/);
+});
+
+test('Planet C CI runs the feature-factory contract suite', () => {
+  const audit = readFileSync(new URL('../../.github/workflows/planet-c-validate.yml', import.meta.url), 'utf8');
+  assert.match(audit, /node --test experiments\/planet-feature-factory\/contract\.test\.mjs experiments\/planet-feature-factory\/risk-gate\.test\.mjs experiments\/planet-feature-factory\/failed-upstream-risk-gate\.test\.mjs experiments\/planet-feature-factory\/resolve-workflow-run-pr\.test\.mjs experiments\/planet-feature-factory\/read-bound-pr-diff\.test\.mjs/);
+});
+
+test('workflow-run risk routing includes the feature implementation branch namespace', () => {
+  const implementation = readFileSync(new URL('../../.github/workflows/planet-feature-implementation.md', import.meta.url), 'utf8');
+  const riskDecision = readFileSync(new URL('../../.github/workflows/planet-feature-risk-decision.md', import.meta.url), 'utf8');
+  assert.match(implementation, /branch-prefix: planet-feature\//);
+  assert.match(riskDecision, /- 'planet-feature\/\*\*'/);
 });

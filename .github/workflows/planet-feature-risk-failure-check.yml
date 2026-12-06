@@ -1,0 +1,45 @@
+name: Planet Feature Risk Failure Gate
+
+on:
+  workflow_run:
+    workflows: ["Advisory Haiku review"]
+    types: [completed]
+    branches:
+      - 'codex/**'
+      - 'planet-feature/**'
+
+permissions:
+  checks: write
+  contents: read
+
+jobs:
+  publish-failure:
+    if: >-
+      vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true' &&
+      github.event.workflow_run.conclusion != 'success' &&
+      github.event.workflow_run.conclusion != 'neutral' &&
+      github.event.workflow_run.conclusion != 'skipped'
+    runs-on: ubuntu-latest
+    permissions:
+      checks: write
+      contents: read
+    steps:
+      - name: Check out trusted default-branch gate code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+          sparse-checkout: |
+            experiments/planet-feature-factory/
+          sparse-checkout-cone-mode: false
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: Publish failure check on the exact upstream SHA
+        env:
+          GITHUB_API_URL: ${{ github.api_url }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_TOKEN: ${{ github.token }}
+          PLANET_FEATURE_GATE_MODE: failed-haiku-check
+        run: node experiments/planet-feature-factory/risk-gate.mjs

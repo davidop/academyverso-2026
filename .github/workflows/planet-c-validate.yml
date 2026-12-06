@@ -25,6 +25,8 @@ jobs:
         with:
           node-version: '22'
       - run: node --test experiments/planet-factory-c/contract.test.mjs experiments/planet-factory-c/replay.test.mjs experiments/planet-factory-c/publication-receipt.test.mjs experiments/planet-factory-c/deployment-dispatch.test.mjs experiments/planet-factory-c/triage-workflow.test.mjs worker/test/factory-ingest.test.mjs worker/test/triage-visibility.test.mjs
+      - name: Test Planet feature-factory contracts
+        run: node --test experiments/planet-feature-factory/contract.test.mjs experiments/planet-feature-factory/risk-gate.test.mjs experiments/planet-feature-factory/failed-upstream-risk-gate.test.mjs experiments/planet-feature-factory/resolve-workflow-run-pr.test.mjs experiments/planet-feature-factory/read-bound-pr-diff.test.mjs
       - run: python scripts/test_d1_migrations.py
       - name: Install legacy workflow compiler
         env:

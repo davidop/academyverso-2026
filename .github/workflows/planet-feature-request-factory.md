@@ -45,6 +45,7 @@ safe-outputs:
     allowed: [planet:capability-approved, planet:held]
     create-if-missing: true
     target: triggering
+    pull-requests: false
     max: 1
     max-labels: 1
 pre-agent-steps:
