@@ -305,7 +305,7 @@ test('owned workflow prompts and safe-output contracts keep every agent advisory
 
 test('Planet C CI runs the feature-factory contract suite', () => {
   const audit = readFileSync(new URL('../../.github/workflows/planet-c-validate.yml', import.meta.url), 'utf8');
-  assert.match(audit, /node --test experiments\/planet-feature-factory\/contract\.test\.mjs experiments\/planet-feature-factory\/risk-gate\.test\.mjs experiments\/planet-feature-factory\/resolve-workflow-run-pr\.test\.mjs/);
+  assert.match(audit, /node --test experiments\/planet-feature-factory\/contract\.test\.mjs experiments\/planet-feature-factory\/risk-gate\.test\.mjs experiments\/planet-feature-factory\/failed-upstream-risk-gate\.test\.mjs experiments\/planet-feature-factory\/resolve-workflow-run-pr\.test\.mjs/);
 });
 
 test('workflow-run risk routing includes the feature implementation branch namespace', () => {

@@ -125,6 +125,7 @@ async function requestJson(url, token, fetchImpl) {
 }
 
 async function createGateCheck(api, token, sha, decision, fetchImpl) {
+  const failedUpstream = decision.action === 'upstream-failed';
   const response = await fetchImpl(`${api}/check-runs`, {
     method: 'POST',
     headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'content-type': 'application/json' },
@@ -133,10 +134,32 @@ async function createGateCheck(api, token, sha, decision, fetchImpl) {
       head_sha: sha,
       status: 'completed',
       conclusion: decision.action === 'request-auto-merge' ? 'success' : decision.action === 'human-review' ? 'neutral' : 'failure',
-      output: { title: `${decision.action}: ${decision.risk}`, summary: `Exact-SHA deterministic gate: ${decision.reason}. ${decision.action === 'request-auto-merge' ? 'GitHub auto-merge may proceed under the required protected-branch checks.' : decision.action === 'resolution-failed' ? 'The workflow run could not be bound to exactly one current same-repository pull request. This check is failed; no PR was approved or merged.' : 'Human review remains the route; no auto-merge was requested.'}` }
+      output: { title: `${decision.action}: ${decision.risk}`, summary: failedUpstream
+        ? 'The Advisory Haiku review did not complete successfully. No risk-agent decision, approval, or merge path was run. A successful Haiku review is required before risk routing can proceed.'
+        : `Exact-SHA deterministic gate: ${decision.reason}. ${decision.action === 'request-auto-merge' ? 'GitHub auto-merge may proceed under the required protected-branch checks.' : decision.action === 'resolution-failed' ? 'The workflow run could not be bound to exactly one current same-repository pull request. This check is failed; no PR was approved or merged.' : 'Human review remains the route; no auto-merge was requested.'}` }
     })
   });
   return response.ok;
+}
+
+export async function publishFailedUpstreamRiskCheck({ event, env, fetchImpl = fetch } = {}) {
+  const repo = env?.GITHUB_REPOSITORY;
+  const token = env?.GITHUB_TOKEN;
+  const run = event?.workflow_run;
+  if (run?.conclusion === 'success') return { action: 'no-op', reason: 'haiku_review_succeeded' };
+
+  const headSha = run?.head_sha?.toLowerCase();
+  if (!repo || !token || event?.repository?.full_name !== repo || run?.head_repository?.full_name !== repo ||
+      typeof run?.conclusion !== 'string' || !run.conclusion || !SHA.test(headSha ?? '')) {
+    throw new Error('Untrusted or malformed failed Haiku workflow_run; cannot publish a bound risk-gate check');
+  }
+
+  const apiBase = (env.GITHUB_API_URL ?? 'https://api.github.com').replace(/\/$/, '');
+  const decision = { action: 'upstream-failed', risk: 'unknown', reason: 'haiku_review_not_successful' };
+  if (!await createGateCheck(`${apiBase}/repos/${repo}`, token, headSha, decision, fetchImpl)) {
+    throw new Error('Unable to publish Planet Feature Risk Gate failure check');
+  }
+  return { ...decision, headSha };
 }
 
 export async function revokeAutoMergeIfEnabled(pullRequestNodeId, token, fetchImpl = fetch) {
@@ -189,6 +212,9 @@ async function listPages(url, token, fetchImpl, limit = 30) {
 
 export async function runFeatureRiskGate({ env = process.env, event: suppliedEvent, fetchImpl = fetch, runGh = spawnSync } = {}) {
   const event = suppliedEvent ?? JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8'));
+  if (env.PLANET_FEATURE_GATE_MODE === 'failed-haiku-check') {
+    return publishFailedUpstreamRiskCheck({ event, env, fetchImpl });
+  }
   const repo = env.GITHUB_REPOSITORY;
   const token = env.GITHUB_TOKEN;
   const upstreamRun = event.workflow_run;
