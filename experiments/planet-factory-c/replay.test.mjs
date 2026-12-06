@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sourceBodySha256, sourceSnapshotComment, authorizeDeploymentReplay } from './replay.mjs';
-import { snapshotSourceIssue, admitDeploymentReplay } from './stages.mjs';
+import { snapshotSourceIssue, admitDeploymentReplay, verifyLiveDeploymentReplay } from './stages.mjs';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -75,6 +75,9 @@ test('authorized deployment replay snapshots only the exact held source and rout
     { user: { login: 'github-actions[bot]' }, body: marker },
     { user: { login: 'triage-bot[bot]' }, body: `[planet-feature-source:v1]\nfeature-request: #44\nsource-body-sha256: ${bodySha}` }
   ];
+  const projectionBody='### Tipo de objeto\n\nplaneta\n\n### Alias del explorador\n\nQA\n\n### Nombre del objeto\n\nNexus\n\n### Descripción creativa\n\nCorrientes luminosas de información y pequeños ecosistemas orbitales estáticos.';
+  const approvalBody=`<!-- academyverso-planet-scope-approval:v1 -->\nfeature-issue: #44\nsource-issue: #18\nsource-body-sha256: ${bodySha}\napproved-capabilities: information_streams,static_ecosystems,escaped_agent_trace\nout-of-scope: external_data,learning,dynamic_ecosystem_generation,instruction_execution,autonomy\nprojection-body-base64: ${Buffer.from(projectionBody).toString('base64url')}`;
+  let featureComments=[{user:{login:'svg153'},author_association:'COLLABORATOR',body:approvalBody}];
   const deploymentEvent = { deployment: { id: 501, sha: deploymentSha, environment: 'github-pages' }, deployment_status: { state: 'success', environment: 'github-pages' } };
   const calls = [];
   const api = async (method, path, payload, allow404) => {
@@ -85,6 +88,7 @@ test('authorized deployment replay snapshots only the exact held source and rout
     if (method === 'GET' && path === '/pulls/7') return { number: 7, merged_at: '2026-12-01T10:00:00Z', state: 'closed', base:{ref:'main'}, merge_commit_sha: mergeSha, body: 'Implements feature request #44', labels: [{ name: 'agent-proposed' }] };
     if (method === 'GET' && (path === `/compare/${mergeSha}...${deploymentSha}`||path===`/compare/${deploymentSha}...main`)) return { status: 'ahead' };
     if (method === 'GET' && path === '/issues/44') return featureIssueSnapshot;
+    if (method === 'GET' && path === '/issues/44/comments?per_page=100&page=1') return featureComments;
     if (method === 'GET' && path === '/issues/18') return sourceIssueSnapshot;
     if (method === 'GET' && path === '/issues/18/comments?per_page=100&page=1') return sourceComments;
     if (method === 'GET' && path === '/labels/planet%3Aadmission') return { name: 'planet:admission' };
@@ -97,9 +101,13 @@ test('authorized deployment replay snapshots only the exact held source and rout
   const result = await admitDeploymentReplay(api, deploymentEvent, 'davidop/academyverso-2026', 'triage-bot[bot]', authPath,{sourceIssue:18,featureIssue:44,pullRequest:7});
   assert.equal(result.admitted, true);
   assert.equal(result.replay.sourceBodySha256, bodySha);
+  assert.equal(result.replay.approvedScope.fingerprint,sourceBodySha256(approvalBody));
   assert.equal(JSON.parse(readFileSync(authPath, 'utf8')).replay.idempotencyKey, result.replay.idempotencyKey);
   assert.equal(calls.some(call => call.method === 'POST' && call.path === '/issues/18/labels'), true);
   assert.equal(existsSync(authPath), true);
+  assert.equal(await verifyLiveDeploymentReplay(api,result.replay,'triage-bot[bot]'),true);
+  featureComments=[];
+  await assert.rejects(verifyLiveDeploymentReplay(api,result.replay,'triage-bot[bot]'),/scope approval changed|scope approval is missing/i);
 });
 
 test('deployment replay requires a successful deployment of an ancestor merged feature revision and exact held source snapshot', () => {
@@ -179,4 +187,26 @@ test('visible trusted source link also proves snapshot when safe outputs strip H
  const appComment={user:'triage-bot[bot]',body:'[planet-feature-source:v1]\nfeature-request: #44\nsource-issue: 18\nsource-body-sha256: '+bodySha};
  assert.equal(authorizeDeploymentReplay({...input(),sourceComments:[appComment]}).action,'replay');
  assert.throws(()=>authorizeDeploymentReplay({...input(),sourceComments:[{...appComment,user:'untrusted'}]}),/snapshot|link/);
+});
+
+test('trusted scope approval projects only the exact static allowlist and binds approval into replay identity',()=>{
+ const projectionBody='### Tipo de objeto\n\nagujero-negro\n\n### Alias del explorador\n\nQA\n\n### Nombre del objeto\n\nNexus\n\n### Descripción creativa\n\nUn agujero negro con corrientes de información, pequeños ecosistemas orbitales estáticos y una historia ficticia de un agente escapado.';
+ const approvalBody=`<!-- academyverso-planet-scope-approval:v1 -->\nfeature-issue: #44\nsource-issue: #18\nsource-body-sha256: ${bodySha}\napproved-capabilities: information_streams,static_ecosystems,escaped_agent_trace\nout-of-scope: external_data,learning,dynamic_ecosystem_generation,instruction_execution,autonomy\nprojection-body-base64: ${Buffer.from(projectionBody).toString('base64url')}`;
+ const approved=authorizeDeploymentReplay({...input(),scopeApprovalComments:[{user:'svg153',authorAssociation:'COLLABORATOR',body:approvalBody}],trustedScopeApprover:'svg153'});
+ assert.deepEqual(approved.approvedScope,{projectionBody,capabilities:['information_streams','static_ecosystems','escaped_agent_trace'],outOfScope:['external_data','learning','dynamic_ecosystem_generation','instruction_execution','autonomy'],fingerprint:sourceBodySha256(approvalBody),approvalCommentBody:approvalBody});
+ assert.notEqual(approved.idempotencyKey,authorizeDeploymentReplay(input()).idempotencyKey);
+ assert.match(approved.idempotencyKey,new RegExp(approved.approvedScope.fingerprint));
+ const trusted={user:'svg153',authorAssociation:'COLLABORATOR',body:approvalBody};
+ for(const comments of [
+  [{...trusted,user:'other'}],
+  [{...trusted,authorAssociation:'CONTRIBUTOR'}],
+  [{...trusted,body:approvalBody.replace(bodySha,'0'.repeat(64))}],
+  [trusted,trusted],
+  [{...trusted,body:approvalBody.replace('information_streams,static_ecosystems,escaped_agent_trace','information_streams,external_data,autonomy')}],
+  [{...trusted,body:approvalBody+'\nnotes: not canonical'}]
+ ]) assert.throws(()=>authorizeDeploymentReplay({...input(),scopeApprovalComments:comments,trustedScopeApprover:'svg153'}),/scope approval|trusted maintainer/i);
+});
+test('approved feature replay stays blocked until its exact structured scope approval exists',()=>{
+ const approvedFeature={...featureIssue,labels:['feature-request','feature:approved-for-implementation']};
+ assert.throws(()=>authorizeDeploymentReplay({...input(),featureIssue:approvedFeature}),/scope approval/i);
 });

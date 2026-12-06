@@ -1,7 +1,7 @@
 import {readFileSync,statSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {validate} from '../../worker/src/validation.mjs';
-import {validateWorldSpec} from '../../web/worlds/spec.mjs';
+import {FEATURES,validateWorldSpec} from '../../web/worlds/spec.mjs';
 import {validateFactorySpec} from '../../worker/src/worldgen/factory.mjs';
 export const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 const fail=m=>{throw Error(m)};
@@ -12,6 +12,12 @@ export function classifyBrief(v,proposal){
  if(v.decision==='reject'){if(v.requirements.length!==0)fail('Rejected brief must not expose requirements');return 'reject';}
  if(proposal){
   if(v.concept.includes('\n')||v.concept.includes('\r')||/[<>@`]/.test(v.concept)||/academyverso-(?:triage|factory):ready:/i.test(v.concept))fail('Unsafe description');
+  if(proposal.approved_scope){
+   const description=v.concept;
+   const dynamicClaim=/(?:\b(?:absorb\w*|ingest\w*|absorbe\w*|ingiere\w*)\b.{0,70}\b(?:information|data|informaci\w*|datos)\b|\b(?:information|data|informaci\w*|datos)\b.{0,70}\b(?:absorbed|ingested|absorb\w*|absorbe\w*|ingest\w*|ingiere\w*)\b|\b(?:external|extern\w*)\s+(?:data|datos|information|informaci\w*)\b|\b(?:proces\w*|process\w*|collect\w*|recopil\w*|gather\w*)\b.{0,60}\b(?:external\s+data|datos\s+externos)\b|\b(?:learn\w*|aprend\w*|adapt\w*)\b|\b(?:dynamic|din[aá]mic\w*)\s+(?:ecosystems?|ecosistemas?)\b|\b(?:generate|generates|generating|genera|generan)\b.{0,80}\b(?:ecosystems?|ecosistemas?)\b.{0,80}\b(?:knowledge|conocimientos?|datos|information)\b|\b(?:execute|executes|executing|ejecuta|ejecutan)\b.{0,50}\b(?:instructions?|prompts?|instrucciones?)\b|\b(?:act autonomously|acts autonomously|actua de forma autonoma|autonomia real)\b)/i.test(description);
+   const escapedAgent=/\b(?:autonomous\s+agent|agent|agente(?:\s+aut[oó]nomo)?)\b.{0,80}\b(?:escaped|escap\w*)\b/i.test(description);
+   if(dynamicClaim||(escapedAgent&&!/\b(?:fiction(?:al)?|fictici\w*|ficci[oó]n|leyenda|relato|narrativa)\b/i.test(description)))fail('Description exceeds approved static scope');
+  }
   const checked=validate({...proposal,description:v.concept});
   if(checked.description!==v.concept)fail('Description normalized unexpectedly');
   const marker=proposal.description.match(/^\[GTA:(?:VICE-NEBULA|COLONIA-CENTINELA)\]/)?.[0];
@@ -22,7 +28,19 @@ export function classifyBrief(v,proposal){
 }
 export function brief(v,proposal){if(classifyBrief(v,proposal)!=='accept')fail('Rejected design');return v;}
 
-export function spec(v,proposal){const x=proposal?validateFactorySpec(v,proposal.type):validateWorldSpec(v);if(new Set(x.features.map(f=>f.kind)).size!==x.features.length||x.features.reduce((n,f)=>n+f.count,0)>24)fail('Feature budget or duplicate feature');return x;}
+export function spec(v,proposal){
+ const x=proposal?validateFactorySpec(v,proposal.type):validateWorldSpec(v);
+ if(new Set(x.features.map(f=>f.kind)).size!==x.features.length||x.features.reduce((n,f)=>n+f.count,0)>24)fail('Feature budget or duplicate feature');
+ const scope=proposal?.approved_scope,authorized=proposal?.deployment_replay?.approvedScope;
+ if(scope){
+  if(scope.kind!=='static_visual_lore'||!authorized||scope.approval_sha256!==authorized.fingerprint||scope.source_body_sha256!==proposal.deployment_replay.sourceBodySha256||
+   JSON.stringify(scope.capabilities)!==JSON.stringify(authorized.capabilities)||JSON.stringify(scope.out_of_scope)!==JSON.stringify(authorized.outOfScope)||
+   !Array.isArray(scope.capabilities)||scope.capabilities.some(kind=>!FEATURES.includes(kind)))fail('Invalid approved static scope');
+  const present=new Set(x.features.map(feature=>feature.kind));
+  if(scope.capabilities.some(kind=>!present.has(kind)))fail('Approved scope capability missing from WorldSpec');
+ }
+ return x;
+}
 export function review(v,digest){
  if(!exact(v,['decision','spec_sha256','findings'])||v.decision!=='approve'||v.spec_sha256!==digest||!Array.isArray(v.findings)||v.findings.length!==0)fail('Review failed or not bound to exact candidate');
  return v;

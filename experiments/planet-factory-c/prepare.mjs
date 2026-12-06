@@ -90,9 +90,19 @@ export function prepareProposal(event,kind='valid',{approvedBodySha256}={}){
   if(/academyverso-(?:triage|factory):ready:/i.test(i.body))reject('Unexpected publication marker');
   // Reject hostile markup before normalization can hide it from moderation.
   if(/[<>\x60\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/.test(i.body)||/https?:\/\/|www\.|@\w+\.\w+/i.test(i.body))reject('Unsafe raw proposal');
+  const approval=event.action==='deployment_replay'?event.deploymentReplay?.approvedScope:null;
+  const projection=approval?.projectionBody||null;
   let parsed;
-  try{parsed=prepareRawIssue(rawFields(i.body))}catch(e){if(e instanceof ProposalRejected)throw e;reject(e.message)}
-  return {source:'issue',issue_number:i.number,body_sha256:digest(i.body),...(parsed.fields||{}),hold_reason:parsed.hold_reason,...(event.action==='deployment_replay'?{deployment_replay:event.deploymentReplay}:{})};
+  try{
+   if(projection){
+    if(typeof projection!=='string'||projection.length>MAX_RAW_BODY)throw Error('Approved static projection is invalid');
+    for(const heading of ['Tipo de objeto','Alias del explorador','Nombre del objeto','Descripción creativa'])if(projection.split(/\r?\n/).filter(l=>l.trim()==='### '+heading).length!==1)throw Error('Approved static projection has malformed fields');
+    const sourceFields=rawFields(i.body),projectedFields=rawFields(projection);
+    for(const key of ['type','alias','name'])if(sourceFields[key]!==projectedFields[key])throw Error('Approved static projection changed source identity');
+    parsed=prepareRawIssue(projectedFields);
+   }else parsed=prepareRawIssue(rawFields(i.body));
+  }catch(e){if(e instanceof ProposalRejected)throw e;reject(e.message)}
+  return {source:'issue',issue_number:i.number,body_sha256:digest(i.body),...(parsed.fields||{}),hold_reason:parsed.hold_reason,...(event.action==='deployment_replay'?{deployment_replay:event.deploymentReplay,...(approval?{approved_scope:{kind:'static_visual_lore',capabilities:approval.capabilities,out_of_scope:approval.outOfScope,source_body_sha256:event.deploymentReplay.sourceBodySha256,approval_sha256:approval.fingerprint}}:{})}:{})};
  }
  const choices={valid:'fixture.json',unsupported:'fixture-negative.json',reject:'fixture-reject.json'};
  if(!Object.hasOwn(choices,kind))throw Error('Unknown fixture');
