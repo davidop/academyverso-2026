@@ -154,7 +154,7 @@ test('advisory workflow resolves its PR from the exact workflow-run head before 
   assert.doesNotMatch(workflow, /workflow_run\.pull_requests\[0\]/);
 });
 
-test('revokes an earlier auto-merge request before publishing a human-review result for a riskier head', async () => {
+test('revokes auto-merge for human review and publishes an informational neutral status without requesting merge', async () => {
   const comments = [
     { user: { login: 'github-actions[bot]' }, body: haikuBody.replace('Findings: 0', 'Findings: 1').replace('Disposition: clear', 'Disposition: findings') },
     { user: { login: 'github-actions[bot]' }, body: decisionBody.replace('Risk: low', 'Risk: high').replace('Human review recommendation: not-required', 'Human review recommendation: required').replace('Haiku findings: 0', 'Haiku findings: 1') }
@@ -192,6 +192,8 @@ test('revokes an earlier auto-merge request before publishing a human-review res
   assert.equal(result.action, 'human-review');
   assert.ok(calls.some(call => call.path === 'https://api.github.com/graphql' && JSON.parse(call.options.body).query.startsWith('mutation')));
   assert.equal(JSON.parse(createdCheck.options.body).conclusion, 'neutral');
+  assert.match(JSON.parse(createdCheck.options.body).output.summary, /neutral status is informational and GitHub treats it as successful/);
+  assert.match(JSON.parse(createdCheck.options.body).output.summary, /Repository review rules must enforce human approval/);
   assert.equal(mergeCalled, false);
 });
 

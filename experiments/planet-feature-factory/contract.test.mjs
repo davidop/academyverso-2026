@@ -156,8 +156,9 @@ test('feature risk decision workflow consumes the Haiku event and only emits an 
   assert.match(haiku, /bash: false/);
   assert.match(haiku, /cli-proxy: false/);
   assert.match(haiku, /github: false/);
-  assert.match(haiku, /args: \["--tools", ""\]/);
-  assert.match(haikuLock, /--tools/);
+  assert.match(haiku, /args: \["--tools", "Bash"\]/);
+  assert.match(haiku, /bash: false/);
+  assert.match(haikuLock, /--tools Bash/);
   assert.equal((haikuLock.match(/--disallowed-tools/g) ?? []).length, 1);
   assert.doesNotMatch(haikuLock, /mcp__github|mcp__github__|get_pull_request_diff|pull_request_read/);
   assert.match(haiku, /read_bound_pr_diff/);
@@ -218,11 +219,10 @@ test('Haiku MCP loads an isolated trusted helper and relies on one generated nat
     assert.ok(guardIndex < checkoutIndex && checkoutIndex < copyIndex, `${label} must guard, check out, then isolate the helper in order`);
   }
 
-  assert.match(workflow, /args:\s*\["--tools", ""\]/, 'the workflow must disable Claude built-in tools without appending a duplicate deny flag');
+  assert.match(workflow, /args:\s*\["--tools", "Bash"\]/, 'the workflow must restrict Claude to the GH AW-disabled Bash built-in');
+  assert.match(workflow, /bash:\s*false/, 'GH AW must remove the only built-in tool named by Claude --tools');
   assert.equal((workflowLock.match(/--disallowed-tools/g) ?? []).length, 1, 'GH AW must emit only its single generated native-tool deny flag');
-  // GH AW emits Bash's escaped representation of an empty command-line argument in the lock.
-  const shellQuotedEmptyTools = String.fromCharCode(39, 92, 39, 39, 39, 92, 39, 39);
-  assert.ok(workflowLock.includes(`--tools ${shellQuotedEmptyTools} --mcp-config`), 'generated Claude invocation must pass an exactly empty built-in tool list');
+  assert.match(workflowLock, /--tools Bash --mcp-config/, 'generated Claude invocation must restrict built-ins while keeping MCP separately available');
   assert.doesNotMatch(workflowLock, /--allowed-tools mcp__mcpscripts,mcp__safeoutputs/, 'do not append a second, ambiguous allowlist');
 });
 
@@ -350,7 +350,7 @@ test('owned workflow prompts and safe-output contracts keep every agent advisory
 
 test('Planet C CI runs the feature-factory contract suite', () => {
   const audit = readFileSync(new URL('../../.github/workflows/planet-c-validate.yml', import.meta.url), 'utf8');
-  assert.match(audit, /node --test experiments\/planet-feature-factory\/contract\.test\.mjs experiments\/planet-feature-factory\/risk-gate\.test\.mjs experiments\/planet-feature-factory\/failed-upstream-risk-gate\.test\.mjs experiments\/planet-feature-factory\/resolve-workflow-run-pr\.test\.mjs/);
+  assert.match(audit, /node --test experiments\/planet-feature-factory\/contract\.test\.mjs experiments\/planet-feature-factory\/risk-gate\.test\.mjs experiments\/planet-feature-factory\/failed-upstream-risk-gate\.test\.mjs experiments\/planet-feature-factory\/resolve-workflow-run-pr\.test\.mjs experiments\/planet-feature-factory\/read-bound-pr-diff\.test\.mjs/);
 });
 
 test('workflow-run risk routing includes the feature implementation branch namespace', () => {

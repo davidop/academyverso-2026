@@ -139,7 +139,7 @@ async function createGateCheck(api, token, sha, decision, fetchImpl) {
       conclusion: decision.action === 'request-auto-merge' ? 'success' : decision.action === 'human-review' ? 'neutral' : 'failure',
       output: { title: `${decision.action}: ${decision.risk}`, summary: failedUpstream
         ? 'The Advisory Haiku review did not complete successfully. No risk-agent decision, approval, or merge path was run. A successful Haiku review is required before risk routing can proceed.'
-        : `Exact-SHA deterministic gate: ${decision.reason}. ${decision.action === 'request-auto-merge' ? 'GitHub auto-merge may proceed under the required protected-branch checks.' : decision.action === 'resolution-failed' ? 'The workflow run could not be bound to exactly one current same-repository pull request. This check is failed; no PR was approved or merged.' : 'Human review remains the route; no auto-merge was requested.'}` }
+        : `Exact-SHA deterministic gate: ${decision.reason}. ${decision.action === 'request-auto-merge' ? 'GitHub auto-merge may proceed under the required protected-branch checks.' : decision.action === 'resolution-failed' ? 'The workflow run could not be bound to exactly one current same-repository pull request. This check is failed; no PR was approved or merged.' : 'Human review remains the route; this neutral status is informational and GitHub treats it as successful. Repository review rules must enforce human approval; no auto-merge was requested.'}` }
     })
   });
   return response.ok;

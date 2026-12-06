@@ -14,8 +14,9 @@ permissions:
   id-token: none
 engine:
   id: claude
-  # --tools "" disables native built-ins; GH AW's --allowed-tools entries only pre-approve tools and do not re-enable them.
-  args: ["--tools", ""]
+  # Claude's --tools limits built-in tool availability; keep only Bash in the list and let GH AW remove Bash.
+  # MCP remains separately constrained by GH AW; --allowed-tools only pre-approves tools and is not an availability list.
+  args: ["--tools", "Bash"]
 model: copilot/claude-haiku-5.5
 timeout-minutes: 10
 max-ai-credits: 30
