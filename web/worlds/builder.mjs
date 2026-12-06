@@ -72,6 +72,7 @@ export function buildWorld(THREE,obj,spec,mission=null,quality='high'){
    const face=[0,1,2].map(offset=>sourceIds[index?index.getX(i+offset):i+offset]);
    if(new Set(face).size===3)triangles.push(face);
   }
+  icosphere.dispose();
   const incidentFaces=uniqueVertices.map(()=>[]),faceCenters=triangles.map(face=>{
    return uniqueVertices[face[0]].clone().add(uniqueVertices[face[1]]).add(uniqueVertices[face[2]]).normalize();
   });

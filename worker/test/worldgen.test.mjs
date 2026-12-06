@@ -115,6 +115,16 @@ test('strict output accepts fixed-density honeycomb only once on planetary arche
  const moon=fallbackWorldSpec({type:'luna',issue_number:9,name:'Moon',description:'Lunar craters'});
  await assert.rejects(requestWorldSpec(env,'honeycomb on a moon',moon,async()=>response({...moon,features:[{kind:'honeycomb',count:1}]})),/Honeycomb/i);
 });
+
+test('honeycomb prompt specifies its fixed low density and secondary palette color',async()=>{
+ let prompt='';
+ await requestWorldSpec(env,'amber planet with honeycomb',base,async(_url,options)=>{
+  prompt=JSON.parse(options.body).messages[0].content;
+  return response(base);
+ });
+ assert.match(prompt,/honeycomb only on planetary archetypes.*fixed low-density/i);
+ assert.match(prompt,/colored with palette\.secondary/i);
+});
 test('strict output schema admits only bounded optional scale values',async()=>{
  assert.deepEqual(WORLD_SCHEMA.properties.scale.enum,['small','standard','large',null]);
  assert.ok(WORLD_SCHEMA.required.includes('scale'));
