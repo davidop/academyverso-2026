@@ -19,8 +19,8 @@ function upstreamEvent(conclusion = 'failure', overrides = {}) {
   };
 }
 
-test('non-success Haiku conclusions publish a completed failure check on the exact workflow-run head SHA', async () => {
-  for (const conclusion of ['failure', 'cancelled', 'timed_out', 'action_required', 'neutral', 'skipped', 'stale', 'startup_failure']) {
+test('failure-like Haiku conclusions publish a completed failure check on the exact workflow-run head SHA', async () => {
+  for (const conclusion of ['failure', 'cancelled', 'timed_out', 'action_required', 'stale', 'startup_failure']) {
     const calls = [];
     const result = await publishFailedUpstreamRiskCheck({
       event: upstreamEvent(conclusion),
@@ -43,16 +43,18 @@ test('non-success Haiku conclusions publish a completed failure check on the exa
   }
 });
 
-test('successful Haiku runs do not publish a second risk-gate check', async () => {
-  let requestCount = 0;
-  const result = await publishFailedUpstreamRiskCheck({
-    event: upstreamEvent('success'),
-    env: { GITHUB_REPOSITORY: repository, GITHUB_TOKEN: 'test-token' },
-    fetchImpl: async () => { requestCount++; return new Response('{}', { status: 201 }); }
-  });
+test('successful, neutral, and skipped Haiku runs do not publish a risk-gate failure', async () => {
+  for (const conclusion of ['success', 'neutral', 'skipped']) {
+    let requestCount = 0;
+    const result = await publishFailedUpstreamRiskCheck({
+      event: upstreamEvent(conclusion),
+      env: { GITHUB_REPOSITORY: repository, GITHUB_TOKEN: 'test-token' },
+      fetchImpl: async () => { requestCount++; return new Response('{}', { status: 201 }); }
+    });
 
-  assert.deepEqual(result, { action: 'no-op', reason: 'haiku_review_succeeded' });
-  assert.equal(requestCount, 0);
+    assert.deepEqual(result, { action: 'no-op', reason: `haiku_review_${conclusion}` });
+    assert.equal(requestCount, 0);
+  }
 });
 
 test('the failure-check mode routes through the gate entry point without invoking GitHub CLI', async () => {
@@ -98,7 +100,7 @@ test('failure-check workflow is deterministic, least-privileged, and has no AI o
   const workflow = readFileSync(new URL('../../.github/workflows/planet-feature-risk-failure-check.yml', import.meta.url), 'utf8');
   assert.match(workflow, /workflow_run:\s*\n\s+workflows:\s*\["Advisory Haiku review"\]/);
   assert.match(workflow, /types:\s*\[completed\]/);
-  assert.match(workflow, /conclusion != 'success'/);
+  assert.match(workflow, /conclusion != 'success'[\s\S]*conclusion != 'neutral'[\s\S]*conclusion != 'skipped'/);
   assert.match(workflow, /checks:\s*write/);
   assert.match(workflow, /contents:\s*read/);
   assert.doesNotMatch(workflow, /^\s*pull-requests:\s*write/m);
@@ -107,7 +109,7 @@ test('failure-check workflow is deterministic, least-privileged, and has no AI o
   assert.doesNotMatch(workflow, /--auto|merge-pull-request:/);
   assert.match(workflow, /PLANET_FEATURE_GATE_MODE:\s*failed-haiku-check/);
   assert.match(workflow, /run:\s*node experiments\/planet-feature-factory\/risk-gate\.mjs/);
-  assert.match(workflow, /sparse-checkout:[\s\S]*experiments\/planet-feature-factory\/contract\.mjs/);
+  assert.match(workflow, /sparse-checkout:\s*\|\s*experiments\/planet-feature-factory\//);
 });
 
 test('Planet C validation runs the failure-gate regression suite', () => {

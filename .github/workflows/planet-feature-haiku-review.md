@@ -14,7 +14,7 @@ permissions:
   id-token: none
 engine:
   id: claude
-  # Claude's --tools flag controls availability; --allowed-tools only controls pre-approval.
+  # --tools "" disables native built-ins; GH AW's --allowed-tools entries only pre-approve tools and do not re-enable them.
   args: ["--tools", ""]
 model: copilot/claude-haiku-5.5
 timeout-minutes: 10

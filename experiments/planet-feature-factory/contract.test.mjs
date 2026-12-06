@@ -192,7 +192,9 @@ test('Haiku MCP loads an isolated trusted helper and relies on one generated nat
 
   assert.match(workflow, /args:\s*\["--tools", ""\]/, 'the workflow must disable Claude built-in tools without appending a duplicate deny flag');
   assert.equal((workflowLock.match(/--disallowed-tools/g) ?? []).length, 1, 'GH AW must emit only its single generated native-tool deny flag');
-  assert.match(workflowLock, /--tools.{0,30}--mcp-config/, 'generated Claude invocation must preserve the explicitly empty built-in tool set');
+  // GH AW emits Bash's escaped representation of an empty command-line argument in the lock.
+  const shellQuotedEmptyTools = String.fromCharCode(39, 92, 39, 39, 39, 92, 39, 39);
+  assert.ok(workflowLock.includes(`--tools ${shellQuotedEmptyTools} --mcp-config`), 'generated Claude invocation must pass an exactly empty built-in tool list');
   assert.doesNotMatch(workflowLock, /--allowed-tools mcp__mcpscripts,mcp__safeoutputs/, 'do not append a second, ambiguous allowlist');
 });
 
@@ -201,10 +203,10 @@ test('risk decisions serialize all revisions of the same PR source branch', () =
   const workflow = read('../../.github/workflows/planet-feature-risk-decision.md');
   const workflowLock = read('../../.github/workflows/planet-feature-risk-decision.lock.yml');
   assert.match(workflow, /concurrency:/);
-  assert.match(workflow, /group: planet-feature-risk-\$\{\{ github\.event\.workflow_run\.head_branch \}\}/);
+  assert.match(workflow, /group: planet-feature-risk-\$\{\{ github\.event\.workflow_run\.head_repository\.full_name \}\}-\$\{\{ github\.event\.workflow_run\.head_branch \}\}/);
   assert.match(workflow, /cancel-in-progress: false/);
   assert.match(workflow, /queue: max/);
-  assert.match(workflowLock, /group:\s*planet-feature-risk-\$\{\{\s*github\.event\.workflow_run\.head_branch\s*\}\}/);
+  assert.match(workflowLock, /group:\s*planet-feature-risk-\$\{\{\s*github\.event\.workflow_run\.head_repository\.full_name\s*\}\}-\$\{\{\s*github\.event\.workflow_run\.head_branch\s*\}\}/);
   assert.match(workflowLock, /queue: max/);
 });
 

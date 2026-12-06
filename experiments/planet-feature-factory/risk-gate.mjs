@@ -146,7 +146,9 @@ export async function publishFailedUpstreamRiskCheck({ event, env, fetchImpl = f
   const repo = env?.GITHUB_REPOSITORY;
   const token = env?.GITHUB_TOKEN;
   const run = event?.workflow_run;
-  if (run?.conclusion === 'success') return { action: 'no-op', reason: 'haiku_review_succeeded' };
+  if (['success', 'neutral', 'skipped'].includes(run?.conclusion)) {
+    return { action: 'no-op', reason: `haiku_review_${run.conclusion}` };
+  }
 
   const headSha = run?.head_sha?.toLowerCase();
   if (!repo || !token || event?.repository?.full_name !== repo || run?.head_repository?.full_name !== repo ||

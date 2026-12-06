@@ -9,7 +9,7 @@ on:
       - 'planet-feature/**'
 concurrency:
   # PR updates keep the same head branch; serialize gate effects across revisions of that PR.
-  group: planet-feature-risk-${{ github.event.workflow_run.head_branch }}
+  group: planet-feature-risk-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
   cancel-in-progress: false
   queue: max
 if: >-
