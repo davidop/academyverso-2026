@@ -12,7 +12,7 @@ const commentsOf=async(api,n)=>{
  }
  throw Error('Issue comment history exceeds bounded lookup');
 };
-const normalized=comments=>comments.map(c=>({user:c.user?.login,body:c.body}));
+const normalized=comments=>comments.map(c=>({user:c.user?.login,authorAssociation:c.author_association,body:c.body}));
 const refs=text=>[...new Set([...(text||'').matchAll(/(?:^|[^\w])#([1-9]\d*)(?:\b|$)/g)].map(m=>Number(m[1])))];
 const marker='<!-- academyverso-factory-replay-receipt:v1 -->';
 export async function verifyProductionDeployment(api,event){
@@ -49,8 +49,8 @@ function hasPreparedForOtherDeployment(comments,bot,replay){
  return comments.some(c=>c.user?.login===bot&&c.body?.startsWith(marker+'\n')&&/^state: prepared$/m.test(c.body)&&
   c.body.split('\n').some(line=>line.startsWith('replay-key: feature:'+replay.featureIssue+'@')&&line.includes('->planet:'+replay.sourceIssue+':'+replay.sourceBodySha256)&&line!=='replay-key: '+replay.idempotencyKey));
 }
-async function evaluateSource(api,deployment,feature,sourceIssue,comments,bot){
- const input={deployment,...feature,sourceIssue,sourceComments:normalized(comments),trustedTriageBot:bot};
+async function evaluateSource(api,deployment,feature,sourceIssue,comments,bot,featureComments=[]){
+ const input={deployment,...feature,sourceIssue,sourceComments:normalized(comments),scopeApprovalComments:normalized(featureComments),trustedTriageBot:bot};
  const replay=replayAuthorization(input);
  const labels=names(sourceIssue),stages=labels.filter(l=>STAGE_LABELS.includes(l));
  if(stages.includes('planet:rejected'))throw Error('Rejected source is terminal');
@@ -100,7 +100,7 @@ export async function discoverDeploymentReplays(api,event,repo,bot){
   if(features.has(id)){ambiguous.add(id);features.delete(id);}
   else if(!ambiguous.has(id))features.set(id,f);
  }
- const eligible=[],blocked=[];
+ const eligible=[],blocked=[],featureCommentCache=new Map();
  if(!features.size)return {eligible,blocked};
  for(const source of await allSources(api)){
   const comments=await commentsOf(api,source.number);
@@ -110,7 +110,11 @@ export async function discoverDeploymentReplays(api,event,repo,bot){
    if(ambiguous.has(id)){blocked.push({sourceIssue:source.number,featureIssue:id,reason:'multiple merged PRs for the same feature'});continue;}
    const f=features.get(id);
    if(!f)continue;
-   try{const item=await evaluateSource(api,deployment,f,source,comments,bot);if(item.kind!=='already-published')candidates.push(item);}
+   try{
+    if(!featureCommentCache.has(id))featureCommentCache.set(id,await commentsOf(api,id));
+    const item=await evaluateSource(api,deployment,f,source,comments,bot,featureCommentCache.get(id));
+    if(item.kind!=='already-published')candidates.push(item);
+   }
    catch(e){blocked.push({sourceIssue:source.number,featureIssue:id,reason:String(e.message)});}
   }
   if(candidates.length===1)eligible.push(candidates[0]);
@@ -125,7 +129,8 @@ export async function selectedDeploymentReplay(api,event,selection,bot){
  if(!f||f.featureIssue.number!==selection.featureIssue)throw Error('Selected feature is not linked to the deployed merged PR');
  const issue=await api('GET','/issues/'+selection.sourceIssue);
  const comments=await commentsOf(api,selection.sourceIssue);
- const item=await evaluateSource(api,deployment,f,issue,comments,bot);
+ const featureComments=await commentsOf(api,f.featureIssue.number);
+ const item=await evaluateSource(api,deployment,f,issue,comments,bot,featureComments);
  return {...item,issue};
 }
 export async function dispatchDeploymentReplays(api,event,repo,bot){

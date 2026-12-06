@@ -11,7 +11,8 @@ function identity(plan) {
   const { replay } = plan;
   if (!replay || replay.action !== 'replay') throw Error('Replay authorization is missing');
   const key = deploymentReplayKey({ featureIssue: replay.featureIssue, mergeSha: replay.mergeSha,
-    deploymentSha: replay.deploymentSha, sourceIssue: replay.sourceIssue, sourceBodySha256: replay.sourceBodySha256 });
+    deploymentSha: replay.deploymentSha, sourceIssue: replay.sourceIssue, sourceBodySha256: replay.sourceBodySha256,
+    scopeApprovalSha256: replay.approvedScope?.fingerprint });
   if (key !== replay.idempotencyKey || (plan.originalBody == null && !/^[0-9a-f]{64}$/.test(plan.originalBodySha256 || '')) || typeof plan.expectedBody !== 'string' || typeof plan.expectedComment !== 'string') {
     throw Error('Invalid replay publication identity');
   }
@@ -57,6 +58,7 @@ function verifyPayload(payload, plan, identityValue) {
   if (payload.key !== identityValue.key || payload.sourceIssue !== plan.replay.sourceIssue ||
       payload.featureIssue !== plan.replay.featureIssue || payload.mergeSha !== plan.replay.mergeSha ||
       payload.deploymentSha !== plan.replay.deploymentSha || payload.originalBodySha256 !== identityValue.originalHash ||
+      (payload.scopeApprovalSha256 ?? null) !== (plan.replay.approvedScope?.fingerprint ?? null) ||
       payload.expectedBodySha256 !== identityValue.expectedHash || payload.specSha256 !== plan.specSha256 ||
       typeof payload.expectedBodyBase64 !== 'string' || typeof payload.expectedCommentBase64 !== 'string') {
     throw Error('Replay receipt does not match the authorized publication');
@@ -66,6 +68,8 @@ function verifyPayload(payload, plan, identityValue) {
   if (sourceBodySha256(expectedBody) !== identityValue.expectedHash || expectedBody !== plan.expectedBody || expectedComment !== plan.expectedComment) {
     throw Error('Replay receipt payload was altered or belongs to another candidate');
   }
+  if ((plan.replay.approvedScope && line(expectedComment, 'factory-scope-approval-sha256') !== plan.replay.approvedScope.fingerprint) ||
+      (!plan.replay.approvedScope && line(expectedComment, 'factory-scope-approval-sha256') !== null)) throw Error('Replay scope approval receipt is invalid');
   return { expectedBody, expectedComment };
 }
 
@@ -81,21 +85,25 @@ async function findReceipt(api, number, expectedBot, key) {
 
 export async function loadReplayPublicationReceipt(api, replay, specSha256, expectedBot) {
   const key = deploymentReplayKey({ featureIssue: replay.featureIssue, mergeSha: replay.mergeSha,
-    deploymentSha: replay.deploymentSha, sourceIssue: replay.sourceIssue, sourceBodySha256: replay.sourceBodySha256 });
+    deploymentSha: replay.deploymentSha, sourceIssue: replay.sourceIssue, sourceBodySha256: replay.sourceBodySha256,
+    scopeApprovalSha256: replay.approvedScope?.fingerprint });
   if (replay.action !== 'replay' || replay.idempotencyKey !== key) throw Error('Replay authorization is missing');
   const receipt = await findReceipt(api, replay.sourceIssue, expectedBot, key);
   if (!receipt.comment) return null;
   const payload = receipt.parsed.payload;
   if (payload.specSha256 !== specSha256 || payload.originalBodySha256 !== replay.sourceBodySha256 ||
       payload.featureIssue !== replay.featureIssue || payload.mergeSha !== replay.mergeSha ||
-      payload.deploymentSha !== replay.deploymentSha || payload.sourceIssue !== replay.sourceIssue) {
+      payload.deploymentSha !== replay.deploymentSha || payload.sourceIssue !== replay.sourceIssue ||
+      (payload.scopeApprovalSha256 ?? null) !== (replay.approvedScope?.fingerprint ?? null)) {
     throw Error('Replay receipt does not match the gated candidate or deployment');
   }
   const expectedBody = Buffer.from(payload.expectedBodyBase64, 'base64url').toString('utf8');
   const expectedComment = Buffer.from(payload.expectedCommentBase64, 'base64url').toString('utf8');
   if (sourceBodySha256(expectedBody) !== payload.expectedBodySha256 ||
       line(expectedComment, 'factory-replay-key') !== key || line(expectedComment, 'factory-body-sha256') !== payload.expectedBodySha256 ||
-      line(expectedComment, 'factory-spec-sha256') !== specSha256) throw Error('Replay receipt payload is invalid');
+      line(expectedComment, 'factory-spec-sha256') !== specSha256 ||
+      (replay.approvedScope && line(expectedComment, 'factory-scope-approval-sha256') !== replay.approvedScope.fingerprint) ||
+      (!replay.approvedScope && line(expectedComment, 'factory-scope-approval-sha256') !== null)) throw Error('Replay receipt payload is invalid');
   return { replay, originalBodySha256: payload.originalBodySha256, expectedBody, expectedBodySha256: payload.expectedBodySha256,
     expectedComment, specSha256 };
 }
@@ -136,6 +144,7 @@ export async function publishReplayWithReceipt(api, plan, expectedBot) {
     payload = {
       key: identityValue.key, featureIssue: plan.replay.featureIssue, sourceIssue: number,
       mergeSha: plan.replay.mergeSha, deploymentSha: plan.replay.deploymentSha,
+      scopeApprovalSha256: plan.replay.approvedScope?.fingerprint ?? null,
       originalBodySha256: identityValue.originalHash, expectedBodySha256: identityValue.expectedHash,
       specSha256: plan.specSha256,
       expectedBodyBase64: Buffer.from(plan.expectedBody).toString('base64url'),

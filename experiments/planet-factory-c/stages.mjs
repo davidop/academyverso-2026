@@ -3,7 +3,7 @@ import {dirname} from 'node:path';
 import {hash,brief,spec,review,read} from './contract.mjs';
 import {parseIssue,parseTriagedIssue,TRIAGE_MARKER,hasTriageMarker} from '../../worker/src/validation.mjs';
 import {parseRawProposalBody} from './prepare.mjs';
-import {parseReplayIssueNumber,validateReplayTarget,canMarkReplayHeld,STAGE_LABELS,sourceBodySha256,sourceSnapshotComment,authorizeDeploymentReplay,deploymentReplayKey} from './replay.mjs';
+import {parseReplayIssueNumber,validateReplayTarget,canMarkReplayHeld,STAGE_LABELS,sourceBodySha256,sourceSnapshotComment,authorizeDeploymentReplay,replayAuthorization,deploymentReplayKey} from './replay.mjs';
 import {publishReplayWithReceipt,loadReplayPublicationReceipt} from './publication-receipt.mjs';
 import {dispatchDeploymentReplays,selectedDeploymentReplay,productionEventForId} from './deployment-dispatch.mjs';
 export const STAGES=STAGE_LABELS;
@@ -42,13 +42,13 @@ export function publication(proposal,design,candidate,verdict,body){
  if(proposal.source!=='issue'||!Number.isSafeInteger(proposal.issue_number)||proposal.issue_number<1||hash(body)!==proposal.body_sha256)throw Error('Issue changed since admission');
  if(proposal.hold_reason)throw Error('Held proposal cannot be published');
  const replay=proposal.deployment_replay;
- if(replay&&(replay.sourceIssue!==proposal.issue_number||replay.sourceBodySha256!==proposal.body_sha256||replay.idempotencyKey!==deploymentReplayKey({featureIssue:replay.featureIssue,mergeSha:replay.mergeSha,deploymentSha:replay.deploymentSha,sourceIssue:replay.sourceIssue,sourceBodySha256:replay.sourceBodySha256})))throw Error('Invalid deployment replay receipt');
- const original=parseRawProposalBody(body);
+ if(replay&&(replay.sourceIssue!==proposal.issue_number||replay.sourceBodySha256!==proposal.body_sha256||replay.idempotencyKey!==deploymentReplayKey({featureIssue:replay.featureIssue,mergeSha:replay.mergeSha,deploymentSha:replay.deploymentSha,sourceIssue:replay.sourceIssue,sourceBodySha256:replay.sourceBodySha256,scopeApprovalSha256:replay.approvedScope?.fingerprint})))throw Error('Invalid deployment replay receipt');
+ const original=parseRawProposalBody(replay?.approvedScope?.projectionBody||body);
  for(const k of ['type','alias','name','description'])if(original[k]!==proposal[k])throw Error('Proposal mismatch');
  brief(design,proposal);spec(candidate.value,proposal);review(verdict,candidate.digest);
  if(hash(candidate.bytes)!==candidate.digest)throw Error('Candidate bytes changed');
  const updated=issueBodyWithDescription(body,design.concept);
- const comment='### Lo que hemos entendido\n\nPropuesta revisada por la factoría de planetas.\n\n### Descripción que aparecerá en el planeta\n\n'+design.concept+'\n\n'+TRIAGE_MARKER+'\n\n[academyverso-factory:ready:v1]\nfactory-issue: '+proposal.issue_number+'\nfactory-body-sha256: '+hash(updated)+'\nfactory-spec-sha256: '+candidate.digest+'\nfactory-spec-base64: '+Buffer.from(candidate.bytes).toString('base64url')+'\n'+(replay?'factory-replay-key: '+replay.idempotencyKey+'\nfactory-replay-source-body-sha256: '+replay.sourceBodySha256+'\n':'');
+ const comment='### Lo que hemos entendido\n\nPropuesta revisada por la factoría de planetas.\n\n### Descripción que aparecerá en el planeta\n\n'+design.concept+'\n\n'+TRIAGE_MARKER+'\n\n[academyverso-factory:ready:v1]\nfactory-issue: '+proposal.issue_number+'\nfactory-body-sha256: '+hash(updated)+'\nfactory-spec-sha256: '+candidate.digest+'\nfactory-spec-base64: '+Buffer.from(candidate.bytes).toString('base64url')+'\n'+(replay?'factory-replay-key: '+replay.idempotencyKey+'\nfactory-replay-source-body-sha256: '+replay.sourceBodySha256+'\n'+(replay.approvedScope?'factory-scope-approval-sha256: '+replay.approvedScope.fingerprint+'\n':''):'');
  if(parseTriagedIssue(updated,comment).description!==design.concept||parseIssue(updated).description!==design.concept)throw Error('Curated body/comment mismatch');
  return {body:updated,comment};
 }
@@ -146,13 +146,28 @@ async function listComments(api,number){
  throw Error('Issue comment history exceeds bounded replay lookup');
 }
 function labelNames(item){return Array.isArray(item?.labels)?item.labels.map(x=>typeof x==='string'?x:x.name).filter(Boolean):[];}
-export async function verifyLiveDeploymentReplay(api,replay){
+export async function verifyLiveDeploymentReplay(api,replay,expectedBot){
  const deployment=await api('GET',`/deployments/${replay.deploymentId}`);
  const statuses=await api('GET',`/deployments/${replay.deploymentId}/statuses?per_page=1`);
  const pr=await api('GET',`/pulls/${replay.pullRequest}`);
  const compare=await api('GET',`/compare/${replay.mergeSha}...${replay.deploymentSha}`);
  const main=await api('GET',`/compare/${replay.deploymentSha}...main`);
  if(deployment.sha!==replay.deploymentSha||deployment.environment!=='github-pages'||statuses?.[0]?.environment!=='github-pages'||statuses?.[0]?.state!=='success'||!pr.merged_at||pr.merge_commit_sha?.toLowerCase()!==replay.mergeSha||!['ahead','identical'].includes(compare?.status)||!['ahead','identical'].includes(main?.status))throw Error('Feature deployment is no longer verified at the authorized revision');
+ const featureIssue=await api('GET',`/issues/${replay.featureIssue}`),sourceIssue=await api('GET',`/issues/${replay.sourceIssue}`);
+ const commentsFor=async number=>{
+  const result=[];
+  for(let page=1;page<=20;page++){
+   const batch=await api('GET',`/issues/${number}/comments?per_page=100&page=${page}`);
+   if(!Array.isArray(batch))throw Error('Replay approval comments are unavailable');
+   result.push(...batch);
+   if(batch.length<100)return result.map(comment=>({user:comment.user?.login,authorAssociation:comment.author_association,body:comment.body}));
+  }
+  throw Error('Replay approval comments exceed bounded lookup');
+ };
+ const verified=replayAuthorization({deployment:{id:replay.deploymentId,state:'success',sha:deployment.sha},
+  pr:{number:replay.pullRequest,merged:true,mergeCommitSha:pr.merge_commit_sha,body:pr.body,labels:labelNames(pr)},compare,
+  featureIssue,sourceIssue,sourceComments:await commentsFor(replay.sourceIssue),scopeApprovalComments:await commentsFor(replay.featureIssue),trustedTriageBot:expectedBot});
+ if(verified.idempotencyKey!==replay.idempotencyKey)throw Error('Deployment replay scope approval changed after admission');
  return true;
 }
 export async function admitDeploymentReplay(api,deploymentEvent,repo,trustedTriageBot,snapshotPath='planet-input/replay/authorization.json',selection){
@@ -202,7 +217,7 @@ if(process.argv[1]&&import.meta.url===new URL('file://'+process.argv[1]).href){
   if(item.kind==='already-published'){console.log('Publication already complete');}
   else{
    if(item.kind!=='resume')throw Error('No trusted prepared receipt to resume');
-   await verifyLiveDeploymentReplay(readApi,item.replay);
+   await verifyLiveDeploymentReplay(readApi,item.replay,process.env.EXPECTED_BOT);
    const api=apiFactory(process.env.GH_TOKEN,process.env.GITHUB_REPOSITORY,chosen.sourceIssue);
    await publishReplayWithReceipt(api,item.plan,process.env.EXPECTED_BOT);
    console.log('Prepared publication resumed without new inference');
@@ -249,7 +264,7 @@ if(process.argv[1]&&import.meta.url===new URL('file://'+process.argv[1]).href){
    const cand=read('handoff/spec/spec.json');
    if(proposal.deployment_replay){
     const readApi=apiFactory(process.env.READ_GH_TOKEN,process.env.GITHUB_REPOSITORY,no);
-    await verifyLiveDeploymentReplay(readApi,proposal.deployment_replay);
+    await verifyLiveDeploymentReplay(readApi,proposal.deployment_replay,process.env.EXPECTED_BOT);
     let plan=await loadReplayPublicationReceipt(api,proposal.deployment_replay,cand.digest,process.env.EXPECTED_BOT);
     if(!plan){
      if(hash(issue.body)!==proposal.body_sha256)throw Error('Issue changed since replay admission');

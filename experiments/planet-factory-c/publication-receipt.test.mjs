@@ -95,6 +95,21 @@ test('terminal rejected issues cannot be resumed or relabeled ready', async () =
   assert.equal(alreadyReady.state.comments.length, 0);
 });
 
+test('scope approval fingerprint is persisted in the publication receipt and validated when recovered',async()=>{
+ const fingerprint=sourceBodySha256('exact maintainer scope approval'),approvedScope={fingerprint,projectionBody:'approved static projection',capabilities:['information_streams','static_ecosystems','escaped_agent_trace']};
+ const scopedReplay={...replay,approvedScope};
+ scopedReplay.idempotencyKey=deploymentReplayKey({featureIssue:scopedReplay.featureIssue,mergeSha:scopedReplay.mergeSha,deploymentSha:scopedReplay.deploymentSha,sourceIssue:scopedReplay.sourceIssue,sourceBodySha256:scopedReplay.sourceBodySha256,scopeApprovalSha256:fingerprint});
+ const expectedComment=plan.expectedComment.replace(replay.idempotencyKey,scopedReplay.idempotencyKey)+'\nfactory-scope-approval-sha256: '+fingerprint;
+ const scopedPlan={...plan,replay:scopedReplay,expectedComment};
+ const {state,api}=fixture();
+ await publishReplayWithReceipt(api,scopedPlan,'factory-app[bot]');
+ const receipt=state.comments.find(c=>c.body.startsWith('<!-- academyverso-factory-replay-receipt:v1 -->'));
+ const payload=JSON.parse(Buffer.from(receipt.body.match(/^payload-base64: (.+)$/m)[1],'base64url').toString('utf8'));
+ assert.equal(payload.scopeApprovalSha256,fingerprint);
+ const recovered=await loadReplayPublicationReceipt(api,scopedReplay,specHash,'factory-app[bot]');
+ assert.equal(recovered.expectedComment,expectedComment);
+});
+
 test('a prepared receipt refuses a source body changed to neither exact original nor expected final', async () => {
   const { state, api } = fixture({ failAfter: 'POST /issues/18/comments' });
   await assert.rejects(publishReplayWithReceipt(api, plan, 'factory-app[bot]'), /simulated lost response/);
@@ -127,6 +142,7 @@ test('a new deployment replay run recovers the exact gated receipt after body PA
   const {state,api:publicationApi}=fixture({failAfter});
   state.comments.push({id:1,user:{login:bot},body:'[planet-feature-source:v1]\nfeature-request: #44\nsource-issue: 18\nsource-body-sha256: '+originalHash});
   const api=async(method,path,payload,allow404)=>{
+   if(path==='/issues/44/comments?per_page=100&page=1')return [];
    if(path==='/deployments/501')return {sha:replay.deploymentSha,environment:'github-pages'};
    if(path==='/deployments/501/statuses?per_page=1')return [{state:'success',environment:'github-pages'}];
    if(path==='/pulls/7')return {state:'closed',merged_at:'2026-12-01',base:{ref:'main'},merge_commit_sha:replay.mergeSha,body:'Fixes #44',labels:['agent-proposed']};

@@ -7,15 +7,19 @@ export const STAGE_LABELS=Object.freeze([
 
 const HASH=/^[0-9a-f]{64}$/;
 const SHA=/^[0-9a-f]{40,64}$/i;
+const SCOPE_APPROVAL_MARKER='<!-- academyverso-planet-scope-approval:v1 -->';
+const SCOPE_APPROVER='svg153';
+const APPROVED_CAPABILITIES=['information_streams','static_ecosystems','escaped_agent_trace'];
+const OUT_OF_SCOPE=['external_data','learning','dynamic_ecosystem_generation','instruction_execution','autonomy'];
 const isValidIssueNumber=n=>Number.isSafeInteger(n)&&n>0;
 const names=issue=>Array.isArray(issue?.labels)?issue.labels.map(label=>typeof label==='string'?label:label?.name).filter(name=>typeof name==='string'):[];
 export const sourceBodySha256=body=>{
  if(typeof body!=='string')throw Error('Replay source body is unavailable');
  return createHash('sha256').update(body,'utf8').digest('hex');
 };
-export function deploymentReplayKey({featureIssue,mergeSha,deploymentSha,sourceIssue,sourceBodySha256}){
- if(!isValidIssueNumber(featureIssue)||!isValidIssueNumber(sourceIssue)||!SHA.test(mergeSha||'')||!SHA.test(deploymentSha||'')||!HASH.test(sourceBodySha256||''))throw Error('Invalid deployment replay identity');
- return `feature:${featureIssue}@${mergeSha.toLowerCase()}->deploy:${deploymentSha.toLowerCase()}->planet:${sourceIssue}:${sourceBodySha256}`;
+export function deploymentReplayKey({featureIssue,mergeSha,deploymentSha,sourceIssue,sourceBodySha256,scopeApprovalSha256}){
+ if(!isValidIssueNumber(featureIssue)||!isValidIssueNumber(sourceIssue)||!SHA.test(mergeSha||'')||!SHA.test(deploymentSha||'')||!HASH.test(sourceBodySha256||'')||(scopeApprovalSha256!==undefined&&!HASH.test(scopeApprovalSha256)))throw Error('Invalid deployment replay identity');
+ return `feature:${featureIssue}@${mergeSha.toLowerCase()}->deploy:${deploymentSha.toLowerCase()}->planet:${sourceIssue}:${sourceBodySha256}${scopeApprovalSha256?`->scope:${scopeApprovalSha256}`:''}`;
 }
 export function sourceSnapshotComment(number,bodySha256){
  if(!isValidIssueNumber(number)||!HASH.test(bodySha256))throw Error('Invalid source snapshot');
@@ -28,6 +32,30 @@ function parseFeatureSource(featureIssue){
  const digest=typeof body==='string'?body.match(/^Source issue body SHA-256:\s*([0-9a-f]{64})\s*$/im):null;
  if(!origin||!digest)throw Error('Feature issue source marker is missing or malformed');
  return {sourceIssue:Number(origin[1]),sourceBodySha256:digest[1]};
+}
+function exactLine(body,key){
+ const matches=[...body.matchAll(new RegExp(`^${key}: (.+)$`,'gm'))];
+ if(matches.length!==1)throw Error('Scope approval is missing or ambiguous');
+ return matches[0][1];
+}
+function approvedScope(comments,featureIssue,sourceIssue,digest){
+ const found=(comments||[]).filter(comment=>typeof comment?.body==='string'&&comment.body.includes(SCOPE_APPROVAL_MARKER));
+ if(!found.length)return null;
+ if(found.length!==1)throw Error('Scope approval is ambiguous');
+ const comment=found[0],body=comment.body;
+ if(comment.user!==SCOPE_APPROVER||comment.authorAssociation!=='COLLABORATOR')throw Error('Scope approval is not from the trusted maintainer');
+ if(!body.startsWith(SCOPE_APPROVAL_MARKER+'\n'))throw Error('Scope approval marker is malformed');
+ const lines=body.split('\n');
+ if(lines.length!==7||lines[0]!==SCOPE_APPROVAL_MARKER||!lines[1].startsWith('feature-issue: ')||!lines[2].startsWith('source-issue: ')||!lines[3].startsWith('source-body-sha256: ')||!lines[4].startsWith('approved-capabilities: ')||!lines[5].startsWith('out-of-scope: ')||!lines[6].startsWith('projection-body-base64: '))throw Error('Scope approval format is not canonical');
+ if(exactLine(body,'feature-issue')!==`#${featureIssue}`||exactLine(body,'source-issue')!==`#${sourceIssue}`||exactLine(body,'source-body-sha256')!==digest)throw Error('Scope approval is bound to another source or feature');
+ const capabilities=exactLine(body,'approved-capabilities').split(',');
+ if(capabilities.join(',')!==APPROVED_CAPABILITIES.join(','))throw Error('Scope approval has unsupported capabilities');
+ if(exactLine(body,'out-of-scope')!==OUT_OF_SCOPE.join(','))throw Error('Scope approval does not exclude unsupported behavior');
+ const encoded=exactLine(body,'projection-body-base64');
+ if(!/^[A-Za-z0-9_-]+$/.test(encoded))throw Error('Scope approval projection is malformed');
+ const projectionBody=Buffer.from(encoded,'base64url').toString('utf8');
+ if(Buffer.from(projectionBody,'utf8').toString('base64url')!==encoded||!projectionBody||projectionBody.length>4096)throw Error('Scope approval projection is invalid');
+ return {projectionBody,capabilities,outOfScope:OUT_OF_SCOPE,fingerprint:sourceBodySha256(body),approvalCommentBody:body};
 }
 function sourceCommentMatches(comments,user,featureIssue,digest){
  return Array.isArray(comments)&&comments.some(comment=>comment?.user===user&&typeof comment.body==='string'&&
@@ -50,7 +78,7 @@ function completedReplay(comments,user,key,body){
  return publication&&receipt;
 }
 
-export function replayAuthorization({deployment,pr,compare,featureIssue,sourceIssue,sourceComments,trustedTriageBot}){
+export function replayAuthorization({deployment,pr,compare,featureIssue,sourceIssue,sourceComments,scopeApprovalComments,trustedTriageBot}){
  if(!deployment||deployment.state!=='success'||!isValidIssueNumber(deployment.id)||!SHA.test(deployment.sha||''))throw Error('Replay requires a successful deployment with an exact revision');
  if(!pr||!isValidIssueNumber(pr.number)||pr.merged!==true||!SHA.test(pr.mergeCommitSha||'')||!Array.isArray(pr.labels)||!pr.labels.includes('agent-proposed'))throw Error('Replay requires a merged feature PR');
  if(!['ahead','identical'].includes(compare?.status))throw Error('Feature merge commit is not an ancestor of the deployed revision');
@@ -73,8 +101,10 @@ export function replayAuthorization({deployment,pr,compare,featureIssue,sourceIs
  }
  if(!snapshotMatches(sourceComments,trustedTriageBot,sourceIssueNumber,digest))throw Error('Trusted exact source snapshot is missing');
  if(!sourceCommentMatches(sourceComments,trustedTriageBot,featureIssue.number,digest))throw Error('Trusted source-to-feature link is missing or mismatched');
- const replayKey=deploymentReplayKey({featureIssue:featureIssue.number,mergeSha:pr.mergeCommitSha,deploymentSha:deployment.sha,sourceIssue:sourceIssueNumber,sourceBodySha256:digest});
- return {action:'replay',pullRequest:pr.number,featureIssue:featureIssue.number,sourceIssue:sourceIssueNumber,mergeSha:pr.mergeCommitSha.toLowerCase(),deploymentId:deployment.id,deploymentSha:deployment.sha.toLowerCase(),sourceBodySha256:digest,idempotencyKey:replayKey};
+ const scope=approvedScope(scopeApprovalComments,featureIssue.number,sourceIssueNumber,digest);
+ if(names(featureIssue).includes('feature:approved-for-implementation')&&!scope)throw Error('Approved feature replay requires a structured scope approval');
+ const replayKey=deploymentReplayKey({featureIssue:featureIssue.number,mergeSha:pr.mergeCommitSha,deploymentSha:deployment.sha,sourceIssue:sourceIssueNumber,sourceBodySha256:digest,scopeApprovalSha256:scope?.fingerprint});
+ return {action:'replay',pullRequest:pr.number,featureIssue:featureIssue.number,sourceIssue:sourceIssueNumber,mergeSha:pr.mergeCommitSha.toLowerCase(),deploymentId:deployment.id,deploymentSha:deployment.sha.toLowerCase(),sourceBodySha256:digest,...(scope?{approvedScope:scope}:{}),idempotencyKey:replayKey};
 }
 export function authorizeDeploymentReplay(input){
  const replay=replayAuthorization(input);
@@ -94,7 +124,11 @@ export function validateDeploymentReplayTarget(issue,replay){
  const labels=names(issue),stages=labels.filter(name=>STAGE_LABELS.includes(name));
  if(!issue||issue.pull_request||issue.state!=='open'||!isValidIssueNumber(issue.number)||!labels.includes('cosmic-object')||stages.length!==1||stages[0]!=='planet:held')throw Error('Invalid deployment replay target');
  if(!replay||replay.action!=='replay'||replay.sourceIssue!==issue.number||sourceBodySha256(issue.body)!==replay.sourceBodySha256)throw Error('Deployment replay source body changed');
- const expected=deploymentReplayKey({featureIssue:replay.featureIssue,mergeSha:replay.mergeSha,deploymentSha:replay.deploymentSha,sourceIssue:issue.number,sourceBodySha256:replay.sourceBodySha256});
+ if(replay.approvedScope){
+  const parsed=approvedScope([{user:SCOPE_APPROVER,authorAssociation:'COLLABORATOR',body:replay.approvedScope.approvalCommentBody}],replay.featureIssue,issue.number,replay.sourceBodySha256);
+  if(JSON.stringify(parsed)!==JSON.stringify(replay.approvedScope))throw Error('Deployment replay scope approval changed');
+ }
+ const expected=deploymentReplayKey({featureIssue:replay.featureIssue,mergeSha:replay.mergeSha,deploymentSha:replay.deploymentSha,sourceIssue:issue.number,sourceBodySha256:replay.sourceBodySha256,scopeApprovalSha256:replay.approvedScope?.fingerprint});
  if(replay.idempotencyKey!==expected)throw Error('Invalid deployment replay idempotency key');
  return issue;
 }

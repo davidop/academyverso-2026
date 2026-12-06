@@ -17,6 +17,19 @@ test('factory candidate accepts only validated declarative ring glow',()=>{
  assert.equal(value.features.find(f=>f.kind==='ring').glow,'dawn');
  assert.doesNotThrow(()=>spec(value,{type:'planeta'}));
 });
+test('approved static capabilities are required by the deterministic WorldSpec gate',()=>{
+ const capabilities=['information_streams','static_ecosystems','escaped_agent_trace'];
+ const outOfScope=['external_data','learning','dynamic_ecosystem_generation','instruction_execution','autonomy'];
+ const scopeApproval={fingerprint:'a'.repeat(64),capabilities,outOfScope,projectionBody:'approved static projection',approvalCommentBody:'trusted approval'};
+ const proposal={type:'agujero-negro',alias:'QA',name:'Nexus',description:'Corrientes visuales y ecosistemas orbitales estáticos',deployment_replay:{sourceBodySha256:'b'.repeat(64),approvedScope:scopeApproval},approved_scope:{kind:'static_visual_lore',capabilities,out_of_scope:outOfScope,source_body_sha256:'b'.repeat(64),approval_sha256:scopeApproval.fingerprint}};
+ assert.throws(()=>brief({decision:'accept',concept:'El agente aprende de los datos absorbidos.',requirements:['visual motifs']},proposal),/approved static scope/i);
+ assert.throws(()=>brief({decision:'accept',concept:'El objeto procesa datos externos y los convierte en ecosistemas dinámicos.',requirements:['visual motifs']},proposal),/approved static scope/i);
+ assert.doesNotThrow(()=>brief({decision:'accept',concept:'Corrientes visuales y ecosistemas estáticos con una leyenda ficticia de un agente que escapó.',requirements:['information streams','static ecosystems','escaped agent trace']},proposal));
+ const partial=fallbackWorldSpec({issue_number:124,type:'agujero-negro',name:'Singularidad 404',description:'Corrientes visuales de información y ecosistemas orbitales estáticos'});
+ assert.throws(()=>spec(partial,proposal),/approved scope capability missing/i);
+ const complete={...partial,features:[...partial.features.filter(feature=>!capabilities.includes(feature.kind)),...capabilities.map(kind=>({kind,count:1}))]};
+ assert.doesNotThrow(()=>spec(complete,proposal));
+});
 test('review must approve exact hash and contain no findings',()=>{
  const h=hash('candidate');
  assert.doesNotThrow(()=>review({decision:'approve',spec_sha256:h,findings:[]},h));
@@ -89,9 +102,9 @@ test('GH AW v1.4.2 confines generated OIDC permissions to framework-owned jobs',
  assert.equal([...lock.matchAll(/^\s+id-token: write\b/gm)].length,2,'only activation and conclusion retain compiler-required OIDC access');
 });
 
-import {prepareProposal,prepareReplayProposal} from './prepare.mjs';
+import {prepareProposal,prepareReplayProposal,prepareDeploymentReplay} from './prepare.mjs';
 import {labelPlan,publication,snapshotSourceIssue,stageApprovedAdmission,stageIssueAdmission} from './stages.mjs';
-import {sourceBodySha256,sourceSnapshotComment} from './replay.mjs';
+import {sourceBodySha256,sourceSnapshotComment,deploymentReplayKey} from './replay.mjs';
 import {classifyBrief} from './contract.mjs';
 import {classifyBriefArtifact} from './brief-artifact-gate.mjs';
 import {issueBody,parseIssue} from '../../worker/src/validation.mjs';
@@ -336,6 +349,27 @@ test('known unsupported details in #120 and #124 are held before a partial World
   const bytes=Buffer.from('schema-valid partial candidate');
   assert.throws(()=>publication(proposal,{decision:'accept',concept:'Partial world',requirements:[]},{value:{},bytes,digest:hash(bytes)},{decision:'approve',spec_sha256:hash(bytes),findings:[]},body),/Held proposal cannot be published/);
  }
+});
+test('deployment replay uses an exact approved static projection while preserving the original source hash',()=>{
+ const original=issueBody({type:'agujero-negro',alias:'Comandate comando',name:'Singularidad 404',description:'Absorbe datos, aprende de errores, genera ecosistemas dinámicos y escapa de sus instrucciones.'});
+ const projectionBody=issueBody({type:'agujero-negro',alias:'Comandate comando',name:'Singularidad 404',description:'Corrientes luminosas de información, pequeños ecosistemas orbitales estáticos y una leyenda visual ficticia.'});
+ const sourceHash=sourceBodySha256(original);
+ const approvalCommentBody=`<!-- academyverso-planet-scope-approval:v1 -->\nfeature-issue: #182\nsource-issue: #124\nsource-body-sha256: ${sourceHash}\napproved-capabilities: information_streams,static_ecosystems,escaped_agent_trace\nout-of-scope: external_data,learning,dynamic_ecosystem_generation,instruction_execution,autonomy\nprojection-body-base64: ${Buffer.from(projectionBody).toString('base64url')}`;
+ const approvedScope={projectionBody,capabilities:['information_streams','static_ecosystems','escaped_agent_trace'],outOfScope:['external_data','learning','dynamic_ecosystem_generation','instruction_execution','autonomy'],fingerprint:sourceBodySha256(approvalCommentBody),approvalCommentBody};
+ const replay={action:'replay',featureIssue:182,sourceIssue:124,mergeSha:'a'.repeat(40),deploymentSha:'b'.repeat(40),sourceBodySha256:sourceHash,approvedScope};
+ replay.idempotencyKey=deploymentReplayKey({featureIssue:182,mergeSha:replay.mergeSha,deploymentSha:replay.deploymentSha,sourceIssue:124,sourceBodySha256:sourceHash,scopeApprovalSha256:approvedScope.fingerprint});
+ const proposal=prepareDeploymentReplay({version:1,issue:{number:124,state:'open',labels:['cosmic-object','planet:held'],body:original},replay});
+ assert.equal(proposal.hold_reason,null);
+ assert.equal(proposal.description,'Corrientes luminosas de información, pequeños ecosistemas orbitales estáticos y una leyenda visual ficticia.');
+ assert.equal(proposal.body_sha256,sourceHash);
+ assert.deepEqual(proposal.approved_scope,{kind:'static_visual_lore',capabilities:approvedScope.capabilities,out_of_scope:approvedScope.outOfScope,source_body_sha256:sourceHash,approval_sha256:approvedScope.fingerprint});
+ assert.throws(()=>prepareDeploymentReplay({version:1,issue:{number:124,state:'open',labels:['cosmic-object','planet:held'],body:original},replay:{...replay,approvedScope:{...approvedScope,fingerprint:'0'.repeat(64)}}}),/scope approval|idempotency/i);
+ const unsafeProjection=issueBody({type:'agujero-negro',alias:'Comandate comando',name:'Singularidad 404',description:'Absorbe datos, aprende de sus errores y genera ecosistemas dinámicos.'});
+ const unsafeApprovalBody=approvalCommentBody.replace(Buffer.from(projectionBody).toString('base64url'),Buffer.from(unsafeProjection).toString('base64url'));
+ const unsafeScope={...approvedScope,projectionBody:unsafeProjection,fingerprint:sourceBodySha256(unsafeApprovalBody),approvalCommentBody:unsafeApprovalBody};
+ const unsafeReplay={...replay,approvedScope:unsafeScope};
+ unsafeReplay.idempotencyKey=deploymentReplayKey({featureIssue:182,mergeSha:replay.mergeSha,deploymentSha:replay.deploymentSha,sourceIssue:124,sourceBodySha256:sourceHash,scopeApprovalSha256:unsafeScope.fingerprint});
+ assert.equal(prepareDeploymentReplay({version:1,issue:{number:124,state:'open',labels:['cosmic-object','planet:held'],body:original},replay:unsafeReplay}).hold_reason,'unsupported_capability');
 });
 test('compatible feature mentions do not contradict the selected object type',()=>{
  const description='Un planeta con una luna brillante.';
