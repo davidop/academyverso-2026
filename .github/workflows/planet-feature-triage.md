@@ -2,7 +2,7 @@
 description: Refine a feature request without overwriting its original user request.
 on:
   issues:
-    types: [opened]
+    types: [labeled]
   workflow_dispatch:
     inputs:
       issue_number:
@@ -17,6 +17,8 @@ if: >-
   ((github.event_name == 'issues' &&
     !github.event.issue.pull_request &&
     github.event.issue.user.login == 'app/academyverso-triage' &&
+    github.event.action == 'labeled' &&
+    github.event.label.name == 'feature-request' &&
     contains(github.event.issue.labels.*.name, 'feature-request')) ||
    (github.event_name == 'workflow_dispatch' && inputs.issue_number > 0))
 permissions:
