@@ -14,9 +14,9 @@ permissions:
   id-token: none
 engine:
   id: claude
-  # Claude's --tools limits built-in tool availability; keep only Bash in the list and let GH AW remove Bash.
-  # MCP remains separately constrained by GH AW; --allowed-tools only pre-approves tools and is not an availability list.
-  args: ["--tools", "Bash"]
+  # Claude's --tools "" disables built-in tools; MCP remains separate (EndConversation is retained when MCP is present).
+  # --allowed-tools only pre-approves tools and is not an availability list.
+  args: ["--tools", ""]
 model: copilot/claude-haiku-5.5
 timeout-minutes: 10
 max-ai-credits: 30

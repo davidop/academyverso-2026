@@ -156,9 +156,10 @@ test('feature risk decision workflow consumes the Haiku event and only emits an 
   assert.match(haiku, /bash: false/);
   assert.match(haiku, /cli-proxy: false/);
   assert.match(haiku, /github: false/);
-  assert.match(haiku, /args: \["--tools", "Bash"\]/);
+  assert.match(haiku, /args: \["--tools", ""\]/);
   assert.match(haiku, /bash: false/);
-  assert.match(haikuLock, /--tools Bash/);
+  const shellQuotedEmptyTools = String.fromCharCode(39, 92, 39, 39, 39, 92, 39, 39);
+  assert.ok(haikuLock.includes(`--tools ${shellQuotedEmptyTools} --mcp-config`));
   assert.equal((haikuLock.match(/--disallowed-tools/g) ?? []).length, 1);
   assert.doesNotMatch(haikuLock, /mcp__github|mcp__github__|get_pull_request_diff|pull_request_read/);
   assert.match(haiku, /read_bound_pr_diff/);
@@ -203,6 +204,7 @@ test('Haiku MCP loads an isolated trusted helper and relies on one generated nat
   const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
   const workflow = read('../../.github/workflows/planet-feature-haiku-review.md');
   const workflowLock = read('../../.github/workflows/planet-feature-haiku-review.lock.yml');
+  const shellQuotedEmptyTools = String.fromCharCode(39, 92, 39, 39, 39, 92, 39, 39);
 
   for (const [content, label] of [[workflow, 'workflow source'], [workflowLock, 'generated lock']]) {
     assert.match(content, /Check out trusted default-branch helper/, `${label} must check out a trusted helper`);
@@ -219,10 +221,10 @@ test('Haiku MCP loads an isolated trusted helper and relies on one generated nat
     assert.ok(guardIndex < checkoutIndex && checkoutIndex < copyIndex, `${label} must guard, check out, then isolate the helper in order`);
   }
 
-  assert.match(workflow, /args:\s*\["--tools", "Bash"\]/, 'the workflow must restrict Claude to the GH AW-disabled Bash built-in');
-  assert.match(workflow, /bash:\s*false/, 'GH AW must remove the only built-in tool named by Claude --tools');
+  assert.match(workflow, /args:\s*\["--tools", ""\]/, 'the workflow must disable Claude built-in tools while retaining the separately scoped MCP reader');
+  assert.match(workflow, /bash:\s*false/, 'GH AW must keep shell access disabled independently of Claude tool availability');
   assert.equal((workflowLock.match(/--disallowed-tools/g) ?? []).length, 1, 'GH AW must emit only its single generated native-tool deny flag');
-  assert.match(workflowLock, /--tools Bash --mcp-config/, 'generated Claude invocation must restrict built-ins while keeping MCP separately available');
+  assert.ok(workflowLock.includes(`--tools ${shellQuotedEmptyTools} --mcp-config`), 'generated Claude invocation must disable built-ins while keeping MCP separately available');
   assert.doesNotMatch(workflowLock, /--allowed-tools mcp__mcpscripts,mcp__safeoutputs/, 'do not append a second, ambiguous allowlist');
 });
 
@@ -289,7 +291,8 @@ test('risk gate still publishes a failure check if exact PR resolution fails', (
   const workflow = readFileSync(new URL('../../.github/workflows/planet-feature-risk-decision.md', import.meta.url), 'utf8');
   const workflowLock = readFileSync(new URL('../../.github/workflows/planet-feature-risk-decision.lock.yml', import.meta.url), 'utf8');
   const gateJob = workflowLock.match(/^  fail-closed-risk:\r?\n([\s\S]*?)(?=^  [\w-]+:\r?$)/m)?.[1] ?? '';
-  assert.match(workflow, /fail-closed-risk:[\s\S]*?if: always\(\)/);
+  const sourceGateJob = workflow.match(/^  fail-closed-risk:\r?\n([\s\S]*?)(?=^  [\w-]+:\r?$|^safe-outputs:)/m)?.[1] ?? '';
+  assert.match(sourceGateJob, /if: always\(\)/);
   assert.match(workflow, /PLANET_FEATURE_RESOLUTION_RESULT:\s*\$\{\{\s*needs\.resolve-pr\.result\s*\}\}/);
   assert.match(gateJob, /if: always\(\)/);
   assert.match(gateJob, /PLANET_FEATURE_RESOLUTION_RESULT:\s*\$\{\{\s*needs\.resolve-pr\.result\s*\}\}/);

@@ -117,15 +117,16 @@ test('routes stale, risky, unprotected, unconfigured, or incomplete evidence to 
 
 test('risk gate runs after the GH AW risk-decision workflow and does not use pull_request_target', () => {
   const workflow = readFileSync(new URL('../../.github/workflows/planet-feature-risk-decision.md', import.meta.url), 'utf8');
+  const gateJob = workflow.match(/^  fail-closed-risk:\r?\n([\s\S]*?)(?=^  [\w-]+:\r?$|^safe-outputs:)/m)?.[1] ?? '';
   assert.match(workflow, /workflow_run:/);
   assert.match(workflow, /resolve-pr:/);
   assert.match(workflow, /needs\.resolve-pr\.outputs\.pr_number/);
   assert.match(workflow, /safe-outputs:\s+needs: \[resolve-pr\]/);
   assert.match(workflow, /fail-closed-risk:/);
   assert.match(workflow, /needs: \[agent, safe_outputs, resolve-pr\]/);
-  assert.match(workflow, /pull-requests: write/);
-  assert.match(workflow, /checks: write/);
-  assert.match(workflow, /statuses: read/);
+  assert.match(gateJob, /pull-requests: write/);
+  assert.match(gateJob, /checks: write/);
+  assert.match(gateJob, /statuses: read/);
   assert.doesNotMatch(workflow, /pull_request_target|contents: write/);
   assert.match(workflow, /risk-gate\.mjs/);
   assert.match(workflow, /resolve-workflow-run-pr\.mjs/);
