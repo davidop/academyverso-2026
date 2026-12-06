@@ -52,7 +52,8 @@ test('issue admission is driven only by the trusted capability-approval label',(
 });
 
 import {prepareProposal,prepareReplayProposal} from './prepare.mjs';
-import {labelPlan,publication,snapshotSourceIssue} from './stages.mjs';
+import {labelPlan,publication,snapshotSourceIssue,stageApprovedAdmission} from './stages.mjs';
+import {sourceBodySha256,sourceSnapshotComment} from './replay.mjs';
 import {classifyBrief} from './contract.mjs';
 import {issueBody,parseIssue} from '../../worker/src/validation.mjs';
 import {existsSync,mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
@@ -97,6 +98,54 @@ test('approved snapshots recheck the current held label before recording a sourc
  await assert.rejects(snapshotSourceIssue(event,api,'triage-app[bot]'),/held/i);
  assert.deepEqual(calls,[{method:'GET',path:'/issues/64'}]);
 });
+test('approved snapshot records the source while the live capability approval remains present',async()=>{
+ const body=issueBody({type:'planeta',alias:'QA',name:'Nexus',description:'Planeta con tres lunas'}),calls=[];
+ const event={action:'labeled',label:{name:'planet:capability-approved'},sender:{login:'triage-app[bot]'},issue:{number:65,state:'open',labels:[{name:'cosmic-object'},{name:'planet:capability-approved'}],body}};
+ const api=async(method,path,payload)=>{
+  calls.push({method,path,payload});
+  if(method==='GET'&&path==='/issues/65')return {number:65,state:'open',labels:[{name:'cosmic-object'},{name:'planet:admission'},{name:'planet:capability-approved'}],body};
+  if(method==='GET'&&path==='/issues/65/comments?per_page=100&page=1')return [];
+  if(method==='POST'&&path==='/issues/65/comments')return {id:1};
+  throw Error('Unexpected API request');
+ };
+ const digest=await snapshotSourceIssue(event,api,'triage-app[bot]');
+ assert.match(digest,/^[a-f0-9]{64}$/);
+ assert.equal(calls.at(-1).method,'POST');
+ assert.match(calls.at(-1).payload.body,/academyverso-planet-source-snapshot:v1/);
+});
+test('a queued approval event cannot stage admission after its live approval was removed',async()=>{
+ const body=issueBody({type:'planeta',alias:'QA',name:'Nexus',description:'Planeta con tres lunas'}),calls=[];
+ const event={action:'labeled',label:{name:'planet:capability-approved'},sender:{login:'triage-app[bot]'},issue:{number:66,state:'open',labels:[{name:'cosmic-object'},{name:'planet:capability-approved'}],body}};
+ const api=async(method,path)=>{
+  calls.push({method,path});
+  if(method==='GET'&&path==='/issues/66')return {number:66,state:'open',labels:[{name:'cosmic-object'}],body};
+  throw Error('Unexpected API request');
+ };
+ await assert.rejects(stageApprovedAdmission(event,api,'triage-app[bot]'),/Capability approval label is no longer present/);
+ assert.deepEqual(calls,[{method:'GET',path:'/issues/66'}]);
+});
+test('snapshot replay accepts a consumed approval only with its exact existing receipt and admission stage',async()=>{
+ const body=issueBody({type:'planeta',alias:'QA',name:'Nexus',description:'Planeta con tres lunas'}),calls=[];
+ const digestExpected=sourceSnapshotComment(67,sourceBodySha256(body));
+ const event={action:'labeled',label:{name:'planet:capability-approved'},sender:{login:'triage-app[bot]'},issue:{number:67,state:'open',labels:[{name:'cosmic-object'},{name:'planet:capability-approved'}],body}};
+ const api=async(method,path)=>{
+  calls.push({method,path});
+  if(method==='GET'&&path==='/issues/67')return {number:67,state:'open',labels:[{name:'cosmic-object'},{name:'planet:admission'}],body};
+  if(method==='GET'&&path==='/issues/67/comments?per_page=100&page=1')return [{user:{login:'github-actions[bot]'},body:digestExpected}];
+  throw Error('Unexpected API request');
+ };
+ assert.match(await snapshotSourceIssue(event,api,'triage-app[bot]'),/^[a-f0-9]{64}$/);
+ assert.equal(calls.length,2);
+});
+test('approved snapshots reject conflicting active stages even when approval remains live',async()=>{
+ const body=issueBody({type:'planeta',alias:'QA',name:'Nexus',description:'Planeta con tres lunas'});
+ const event={action:'labeled',label:{name:'planet:capability-approved'},sender:{login:'triage-app[bot]'},issue:{number:68,state:'open',labels:[{name:'cosmic-object'},{name:'planet:capability-approved'}],body}};
+ const api=async(method,path)=>{
+  if(method==='GET'&&path==='/issues/68')return {number:68,state:'open',labels:[{name:'cosmic-object'},{name:'planet:admission'},{name:'planet:build'},{name:'planet:capability-approved'}],body};
+  throw Error('Conflicting stage must fail before reading comments');
+ };
+ await assert.rejects(snapshotSourceIssue(event,api,'triage-app[bot]'),/active admission stage/i);
+});
 test('held-source retry consumes a mixed-case live capability-approval label',()=>{
  assert.deepEqual(labelPlan(['cosmic-object','planet:held','Planet:Capability-Approved'],'planet:admission',{allowHeldRetry:true}),
   {add:'planet:admission',remove:['planet:held','Planet:Capability-Approved']});
@@ -114,6 +163,10 @@ test('only a deliberately reopened held issue can restart at admission',()=>{
 });
 test('capability-approved intake can re-admit a previously held issue exactly once',()=>{
  assert.deepEqual(labelPlan(['cosmic-object','planet:held','planet:capability-approved'],'planet:admission',{allowHeldRetry:true}),{add:'planet:admission',remove:['planet:held','planet:capability-approved']});
+});
+test('approved admission can preserve its capability label until the source snapshot is persisted',()=>{
+ assert.deepEqual(labelPlan(['cosmic-object','planet:capability-approved'],'planet:admission',{preserveCapabilityApproval:true}),{add:'planet:admission',remove:[]});
+ assert.deepEqual(labelPlan(['cosmic-object','planet:admission','planet:capability-approved'],'planet:design'),{add:'planet:design',remove:['planet:admission','planet:capability-approved']});
 });
 test('publication binds exact candidate, issue snapshot, curated text and review',()=>{
  const data={type:'planeta',alias:'QA',name:'Nexus',description:'Planeta oceánico con tres lunas'};
