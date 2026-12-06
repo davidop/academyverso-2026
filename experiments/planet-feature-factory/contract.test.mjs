@@ -128,9 +128,9 @@ test('feature risk decision workflow consumes the Haiku event and only emits an 
   assert.match(haiku, /bash: false/);
   assert.match(haiku, /cli-proxy: false/);
   assert.match(haiku, /github: false/);
-  assert.match(haiku, /args: \["--tools", ""\]/);
+  assert.match(haiku, /args: \["--tools", "", "--disallowed-tools", "Read,Glob,Grep,LS"\]/);
   assert.match(haikuLock, /--tools/);
-  assert.doesNotMatch(haikuLock, /--disallowedTools Read Glob Grep LS/);
+  assert.match(haikuLock, /--disallowed-tools[^\r\n]*Read[^\r\n]*Glob[^\r\n]*Grep[^\r\n]*LS/);
   assert.doesNotMatch(haikuLock, /mcp__github|mcp__github__|get_pull_request_diff|pull_request_read/);
   assert.match(haiku, /read_bound_pr_diff/);
   assert.match(haiku, /call `report_incomplete`/);
@@ -183,8 +183,11 @@ test('Haiku MCP loads a trusted helper and Claude disables all built-in tools', 
     assert.doesNotMatch(content, /GITHUB_WORKSPACE}\/experiments\/planet-feature-factory\/read-bound-pr-diff\.cjs/, `${label} must not load executable helper from the PR checkout`);
   }
 
-  assert.match(workflow, /args:\s*\["--tools", ""\]/, 'empty built-in tool set must be explicit in the trusted workflow source');
+  assert.match(workflow, /args:\s*\["--tools", "", "--disallowed-tools", "Read,Glob,Grep,LS"\]/, 'native file tools must be explicitly denied in the trusted workflow source');
   assert.match(workflowLock, /--tools/, 'generated Claude invocation must preserve the built-in tool restriction');
+  for (const nativeTool of ['Read', 'Glob', 'Grep', 'LS']) {
+    assert.match(workflowLock, new RegExp(`--disallowed-tools[^\\r\\n]*\\b${nativeTool}\\b`), `generated Claude invocation must deny ${nativeTool}`);
+  }
   assert.doesNotMatch(workflowLock, /--allowed-tools mcp__mcpscripts,mcp__safeoutputs/, 'do not append a second, ambiguous allowlist');
 });
 

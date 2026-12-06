@@ -15,7 +15,7 @@ permissions:
 engine:
   id: claude
   # Claude's --tools flag controls availability; --allowed-tools only controls pre-approval.
-  args: ["--tools", ""]
+  args: ["--tools", "", "--disallowed-tools", "Read,Glob,Grep,LS"]
 model: copilot/claude-haiku-5.5
 timeout-minutes: 10
 max-ai-credits: 30
