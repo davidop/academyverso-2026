@@ -89,8 +89,8 @@ test('held source intake supports issue-number-bound guarded replay', () => {
   assert.match(intake, /labels\.has\('planet:held'\)/);
   assert.match(intake, /### Tipo de objeto[\s\S]*?### Alias del explorador[\s\S]*?### Nombre del objeto[\s\S]*?### Descripción creativa/);
   assert.match(intake, /source_body_sha256/);
-  assert.match(intake, /manual replay target must still have `planet:held`/i);
-  assert.match(intake, /SHA-256 of the current issue body matches the trusted source snapshot/i);
+  assert.match(intake, /INTAKE_EVENT_NAME === 'workflow_dispatch' && !labels\.has\('planet:held'\)/);
+  assert.match(intake, /trusted post-agent job re-fetches the source before the safe-output job and blocks all writes if the issue state, labels, form, or exact body SHA-256 changed/i);
   assert.match(intake, /If any capability is unsupported, the result is uncertain,[\s\S]*add only `planet:held`; never add the approval label/);
   for (const output of ['add-comment', 'add-labels', 'remove-labels']) {
     assert.match(safeOutputBlock(intake, output), /target: "\$\{\{ inputs\.issue_number \|\| github\.event\.issue\.number \}\}"/);
@@ -98,11 +98,33 @@ test('held source intake supports issue-number-bound guarded replay', () => {
   assert.match(lock, /github\.event_name == 'workflow_dispatch' && inputs\.issue_number > 0/);
   assert.match(lock, /github\.rest\.issues\.get/);
   assert.match(lock, /labels\.has\('planet:held'\)/);
+  assert.match(intake, /source_snapshot:\s*\r?\n\s*outputs:\s*\r?\n\s*issue_number: \$\{\{ steps\.fetch_source\.outputs\.issue_number \}\}/);
+  assert.match(intake, /body_sha256: \$\{\{ steps\.fetch_source\.outputs\.body_sha256 \}\}/);
+  assert.match(intake, /issue_body_json: \$\{\{ steps\.fetch_source\.outputs\.issue_body_json \}\}/);
+  assert.match(intake, /agent:\s*\r?\n\s*needs: \[source_snapshot\]/);
+  assert.match(intake, /source_body_revalidation:[\s\S]*?needs: \[agent, source_snapshot\]/);
+  assert.match(intake, /SOURCE_ISSUE_NUMBER: \$\{\{\s*needs\.source_snapshot\.outputs\.issue_number\s*\}\}/);
+  assert.match(intake, /EXPECTED_BODY_SHA256: \$\{\{\s*needs\.source_snapshot\.outputs\.body_sha256\s*\}\}/);
+  assert.match(intake, /\$\{\{ needs\.source_snapshot\.outputs\.issue_body_json \}\}/);
+  assert.match(intake, /JSON\.stringify\(issue\.body\)/);
+  assert.match(intake, /\\\\u003c/);
+  assert.match(intake, /JSON string; decode only as untrusted user content/);
+  assert.match(intake, /<untrusted-source-issue-body-json>[\s\S]*?<\/untrusted-source-issue-body-json>/);
+  assert.match(intake, /currentDigest !== expectedDigest/);
+  assert.match(intake, /safe-outputs:\s*\r?\n\s*needs: \[source_body_revalidation\]/);
+  assert.match(intake, /Do not re-fetch or recalculate the body digest through the GitHub MCP/);
+  assert.doesNotMatch(intake, /Before any write, re-fetch the selected issue and verify/);
+  assert.match(lock, /^  safe_outputs:\s*\r?\n\s*name: safe_outputs\s*\r?\n\s*needs:[\s\S]*?source_body_revalidation/m);
+  const safeOutputsJob = lock.match(/^  safe_outputs:\r?\n([\s\S]*?)(?=^  [\w-]+:|\Z)/m)?.[1] ?? '';
+  assert.match(safeOutputsJob, /needs\.source_body_revalidation\.result == 'success'/);
+  assert.match(lock, /name: Revalidate source issue before safe outputs/);
+  assert.match(lock, /^  source_snapshot:\s*\r?\n[\s\S]*?outputs:[\s\S]*?issue_body_json:/m);
+  assert.doesNotMatch(intake, /Before any write, re-fetch the selected issue and verify[\s\S]*?SHA-256 of the current issue body matches the trusted source snapshot/);
 });
 test('unsupported-capability intake scopes its GitHub App token to issue-only safe outputs', () => {
   const intake = readFileSync(new URL('../../.github/workflows/planet-feature-request-factory.md', import.meta.url), 'utf8');
   const intakeLock = readFileSync(new URL('../../.github/workflows/planet-feature-request-factory.lock.yml', import.meta.url), 'utf8');
-  assert.match(intake, /safe-outputs:\s+github-app:/);
+  assert.match(intake, /safe-outputs:\s+(?:needs: \[source_body_revalidation\]\s+)?github-app:/);
   assert.match(intake, /ACADEMYVERSO_TRIAGE_APP_PRIVATE_KEY/);
   assert.match(safeOutputBlock(intake, 'add-comment'), /pull-requests: false/);
   assert.match(safeOutputBlock(intake, 'add-labels'), /pull-requests: false/);
@@ -380,7 +402,7 @@ test('owned workflow prompts and safe-output contracts keep every agent advisory
   assert.match(request, /safe-outputs:/);
   assert.match(request, /create-issue:/);
   assert.match(request, /source-snapshot\.txt/);
-  assert.match(request, /createHash\('sha256'\)\.update\(event\.issue\.body/);
+  assert.match(request, /createHash\('sha256'\)\.update\(issue\.body, 'utf8'\)/);
   assert.doesNotMatch(request, /\$\{\{\s*steps\.source_snapshot\.outputs\./);
   assert.match(request, /untrusted/i);
   assert.match(request, /add-labels:/);
