@@ -15,7 +15,7 @@ permissions:
 engine:
   id: claude
   # Claude's --tools flag controls availability; --allowed-tools only controls pre-approval.
-  args: ["--tools", "", "--disallowed-tools", "Read,Glob,Grep,LS"]
+  args: ["--tools", ""]
 model: copilot/claude-haiku-5.5
 timeout-minutes: 10
 max-ai-credits: 30
@@ -25,6 +25,14 @@ tools:
   github: false
   edit: false
 pre-agent-steps:
+  - name: Check trusted helper destination is absent
+    shell: bash
+    run: |
+      helper_checkout="${GITHUB_WORKSPACE}/.gh-aw-trusted-helper"
+      if [ -e "$helper_checkout" ] || [ -L "$helper_checkout" ]; then
+        echo "::error::Trusted helper checkout path already exists in the PR workspace."
+        exit 1
+      fi
   - name: Check out trusted default-branch helper
     uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     with:
@@ -33,6 +41,12 @@ pre-agent-steps:
       persist-credentials: false
       sparse-checkout: experiments/planet-feature-factory/read-bound-pr-diff.cjs
       sparse-checkout-cone-mode: false
+  - name: Copy trusted helper to runner temp
+    shell: bash
+    run: |
+      helper_dir="${RUNNER_TEMP}/gh-aw/trusted-helper"
+      mkdir -p "$helper_dir"
+      cp -- "${GITHUB_WORKSPACE}/.gh-aw-trusted-helper/experiments/planet-feature-factory/read-bound-pr-diff.cjs" "$helper_dir/read-bound-pr-diff.cjs"
 mcp-scripts:
   read_bound_pr_diff:
     description: Read a byte-bounded chunk of only the exact triggering pull request base/head commit diff after confirming its current SHAs.
@@ -42,7 +56,7 @@ mcp-scripts:
         required: true
         description: Byte offset returned by the prior chunk, starting at zero.
     script: |
-      const { readBoundPRDiff } = require(`${process.env.GITHUB_WORKSPACE}/.gh-aw-trusted-helper/experiments/planet-feature-factory/read-bound-pr-diff.cjs`);
+      const { readBoundPRDiff } = require(`${process.env.RUNNER_TEMP}/gh-aw/trusted-helper/read-bound-pr-diff.cjs`);
       return await readBoundPRDiff(inputs);
     env:
       GITHUB_TOKEN: "${{ github.token }}"

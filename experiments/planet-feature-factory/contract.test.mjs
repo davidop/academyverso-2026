@@ -128,9 +128,9 @@ test('feature risk decision workflow consumes the Haiku event and only emits an 
   assert.match(haiku, /bash: false/);
   assert.match(haiku, /cli-proxy: false/);
   assert.match(haiku, /github: false/);
-  assert.match(haiku, /args: \["--tools", "", "--disallowed-tools", "Read,Glob,Grep,LS"\]/);
+  assert.match(haiku, /args: \["--tools", ""\]/);
   assert.match(haikuLock, /--tools/);
-  assert.match(haikuLock, /--disallowed-tools[^\r\n]*Read[^\r\n]*Glob[^\r\n]*Grep[^\r\n]*LS/);
+  assert.equal((haikuLock.match(/--disallowed-tools/g) ?? []).length, 1);
   assert.doesNotMatch(haikuLock, /mcp__github|mcp__github__|get_pull_request_diff|pull_request_read/);
   assert.match(haiku, /read_bound_pr_diff/);
   assert.match(haiku, /call `report_incomplete`/);
@@ -170,7 +170,7 @@ test('risk decision stays on the trusted workflow-run boundary', () => {
   }
 });
 
-test('Haiku MCP loads a trusted helper and Claude disables all built-in tools', () => {
+test('Haiku MCP loads an isolated trusted helper and relies on one generated native-tool deny flag', () => {
   const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
   const workflow = read('../../.github/workflows/planet-feature-haiku-review.md');
   const workflowLock = read('../../.github/workflows/planet-feature-haiku-review.lock.yml');
@@ -178,16 +178,21 @@ test('Haiku MCP loads a trusted helper and Claude disables all built-in tools', 
   for (const [content, label] of [[workflow, 'workflow source'], [workflowLock, 'generated lock']]) {
     assert.match(content, /Check out trusted default-branch helper/, `${label} must check out a trusted helper`);
     assert.match(content, /ref:\s*\$\{\{\s*github\.event\.repository\.default_branch\s*\}\}/, `${label} must pin helper source to the default branch`);
-    assert.match(content, /path:\s*\.gh-aw-trusted-helper/, `${label} must keep trusted helper separate from the PR checkout`);
-    assert.match(content, /\.gh-aw-trusted-helper\/experiments\/planet-feature-factory\/read-bound-pr-diff\.cjs/, `${label} must load the trusted helper`);
-    assert.doesNotMatch(content, /GITHUB_WORKSPACE}\/experiments\/planet-feature-factory\/read-bound-pr-diff\.cjs/, `${label} must not load executable helper from the PR checkout`);
+    assert.match(content, /path:\s*\.gh-aw-trusted-helper/, `${label} must use a workspace-relative checkout path supported by actions/checkout`);
+    assert.match(content, /Check trusted helper destination is absent/, `${label} must fail closed if PR-controlled content pre-creates the checkout path`);
+    assert.match(content, /Copy trusted helper to runner temp/, `${label} must copy the trusted helper before agent/MCP startup`);
+    assert.match(content, /RUNNER_TEMP[\s\S]{0,250}read-bound-pr-diff\.cjs/, `${label} must stage the helper under runner temp`);
+    assert.match(content, /process\.env\.RUNNER_TEMP[\s\S]{0,120}read-bound-pr-diff\.cjs/, `${label} must load the helper from runner temp`);
+    assert.doesNotMatch(content, /require\(`\$\{process\.env\.GITHUB_WORKSPACE\}\/\.gh-aw-trusted-helper/, `${label} must not execute helper code from the workspace`);
+    const guardIndex = content.indexOf('Check trusted helper destination is absent');
+    const checkoutIndex = content.indexOf('Check out trusted default-branch helper');
+    const copyIndex = content.indexOf('Copy trusted helper to runner temp');
+    assert.ok(guardIndex < checkoutIndex && checkoutIndex < copyIndex, `${label} must guard, check out, then isolate the helper in order`);
   }
 
-  assert.match(workflow, /args:\s*\["--tools", "", "--disallowed-tools", "Read,Glob,Grep,LS"\]/, 'native file tools must be explicitly denied in the trusted workflow source');
-  assert.match(workflowLock, /--tools/, 'generated Claude invocation must preserve the built-in tool restriction');
-  for (const nativeTool of ['Read', 'Glob', 'Grep', 'LS']) {
-    assert.match(workflowLock, new RegExp(`--disallowed-tools[^\\r\\n]*\\b${nativeTool}\\b`), `generated Claude invocation must deny ${nativeTool}`);
-  }
+  assert.match(workflow, /args:\s*\["--tools", ""\]/, 'the workflow must disable Claude built-in tools without appending a duplicate deny flag');
+  assert.equal((workflowLock.match(/--disallowed-tools/g) ?? []).length, 1, 'GH AW must emit only its single generated native-tool deny flag');
+  assert.match(workflowLock, /--tools.{0,30}--mcp-config/, 'generated Claude invocation must preserve the explicitly empty built-in tool set');
   assert.doesNotMatch(workflowLock, /--allowed-tools mcp__mcpscripts,mcp__safeoutputs/, 'do not append a second, ambiguous allowlist');
 });
 
