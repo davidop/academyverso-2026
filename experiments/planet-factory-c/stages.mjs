@@ -86,7 +86,7 @@ async function sourceSnapshotExists(api,number,expected){
 }
 export async function stageApprovedAdmission(event,api,trustedBot=process.env.EXPECTED_BOT){
  const issue=event?.issue,number=issue?.number;
- const approvedSignal=event?.action==='labeled'&&event.label?.name==='planet:capability-approved'&&typeof trustedBot==='string'&&trustedBot!==''&&event.sender?.login===trustedBot;
+ const approvedSignal=isCapabilityApprovalTransition(event,trustedBot);
  if(!approvedSignal||!Number.isSafeInteger(number)||number<1||issue.pull_request||typeof issue.body!=='string')throw Error('Invalid capability approval event');
  const current=await api('GET','/issues/'+number);
  const labels=current.labels.map(label=>typeof label==='string'?label:label.name);
@@ -101,9 +101,19 @@ export async function stageApprovedAdmission(event,api,trustedBot=process.env.EX
  await applyLabel(api,'/issues/'+number,labels,'planet:admission',{preserveCapabilityApproval:true});
  return current;
 }
+export async function stageIssueAdmission(event,api,target,trustedBot,labels){
+ const issue=event?.issue;
+ if(target==='planet:admission'){
+  if(!isCapabilityApprovalTransition(event,trustedBot))throw Error('Not a trusted capability approval transition');
+  const current=await stageApprovedAdmission(event,api,trustedBot);
+  return {approvedBodySha256:sourceBodySha256(current.body)};
+ }
+ await applyLabel(api,'/issues/'+issue.number,labels,target);
+ return null;
+}
 export async function snapshotSourceIssue(event,api,trustedBot=process.env.EXPECTED_BOT){
  const issue=event?.issue,number=issue?.number;
- const approvedSignal=event?.action==='labeled'&&event.label?.name==='planet:capability-approved'&&typeof trustedBot==='string'&&trustedBot!==''&&event.sender?.login===trustedBot;
+ const approvedSignal=isCapabilityApprovalTransition(event,trustedBot);
  const allowedAction=['opened','reopened','edited'].includes(event?.action)||approvedSignal;
  if(!allowedAction||!Number.isSafeInteger(number)||number<1||issue.pull_request||issue.state!=='open'||typeof issue.body!=='string')throw Error('Invalid source snapshot event');
  const current=await api('GET','/issues/'+number);
@@ -119,6 +129,11 @@ export async function snapshotSourceIssue(event,api,trustedBot=process.env.EXPEC
  if(approvedSignal&&!approvalStillPresent)throw Error('Capability approval label is no longer present');
  await api('POST','/issues/'+number+'/comments',{body:expected});
  return digest;
+}
+function isCapabilityApprovalTransition(event,trustedBot){
+ const approvalAdded=event?.action==='labeled'&&event.label?.name==='planet:capability-approved';
+ const staleHoldRemoved=event?.action==='unlabeled'&&event.label?.name==='planet:held';
+ return (approvalAdded||staleHoldRemoved)&&typeof trustedBot==='string'&&trustedBot!==''&&event.sender?.login===trustedBot;
 }
 async function listComments(api,number){
  const all=[];
@@ -196,7 +211,7 @@ if(process.argv[1]&&import.meta.url===new URL('file://'+process.argv[1]).href){
  else if(eventName!=='issues'&&!replayNumber&&!deploymentReplayRun){console.log('Preview only; no GitHub label or publication write');}
  else{
   const event=eventName==='issues'?JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH,'utf8')):null;
-  if(eventName==='issues'&&(event.action!=='labeled'||event.label?.name!=='planet:capability-approved'||!process.env.EXPECTED_BOT||event.sender?.login!==process.env.EXPECTED_BOT||event.issue?.pull_request))throw Error('Not a trusted capability-approved issue event');
+  if(eventName==='issues'&&(!isCapabilityApprovalTransition(event,process.env.EXPECTED_BOT)||event.issue?.pull_request))throw Error('Not a trusted capability-approved or held-removal issue event');
   const action=eventName==='issues'?event.action:deploymentReplayRun?'deployment_replay':'replay';
   const no=eventName==='issues'?event.issue.number:deploymentReplayRun?sourceNo:replayNumber;
   const path=no?'/issues/'+no:null;
@@ -222,9 +237,9 @@ if(process.argv[1]&&import.meta.url===new URL('file://'+process.argv[1]).href){
   else if(issue.state!=='open'){if(command==='publish')throw Error('Issue closed');}
   else if(['replay','deployment_replay'].includes(action)&&command==='stage'&&target==='planet:held'&&!canMarkReplayHeld(issue)){console.log('Replay was not admitted into an active stage; issue left unchanged');}
   else if(command==='stage'){
-   const approvedSignal=action==='labeled'&&event.label?.name==='planet:capability-approved'&&event.sender?.login===process.env.EXPECTED_BOT;
-   if(approvedSignal&&target==='planet:admission')await stageApprovedAdmission(event,api,process.env.EXPECTED_BOT);
-   else await applyLabel(api,path,labels,target,{allowHeldRetry:approvedSignal});
+   const admission=eventName==='issues'?await stageIssueAdmission(event,api,target,process.env.EXPECTED_BOT,labels):null;
+   if(admission?.approvedBodySha256&&process.env.GITHUB_OUTPUT)appendFileSync(process.env.GITHUB_OUTPUT,'approved_body_sha256='+admission.approvedBodySha256+'\n');
+   if(eventName!=='issues')await applyLabel(api,path,labels,target);
    if(action==='replay'&&target==='planet:admission'&&process.env.GITHUB_OUTPUT)appendFileSync(process.env.GITHUB_OUTPUT,'replay_admitted=true\n');
   }
   else if(command==='publish'){

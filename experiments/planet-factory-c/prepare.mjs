@@ -66,16 +66,21 @@ export function parseRawProposalBody(body){
  if(result.hold_reason)throw Error('Proposal held: '+result.hold_reason);
  return result.fields;
 }
-export function prepareProposal(event,kind='valid'){
+export function prepareProposal(event,kind='valid',{approvedBodySha256}={}){
  if(event){
   const i=event.issue;
   if(event.action==='replay')validateReplayTarget(i);
   else if(event.action==='deployment_replay')validateDeploymentReplayTarget(i,event.deploymentReplay);
-  else if(event.action==='labeled'){
-   if(event.label?.name!=='planet:capability-approved'||!process.env.EXPECTED_BOT||event.sender?.login!==process.env.EXPECTED_BOT)throw Error('Invalid capability approval event');
+  else if(event.action==='labeled'||event.action==='unlabeled'){
+   const validTransition=(event.action==='labeled'&&event.label?.name==='planet:capability-approved')||
+    (event.action==='unlabeled'&&event.label?.name==='planet:held');
+   if(!validTransition||!process.env.EXPECTED_BOT||event.sender?.login!==process.env.EXPECTED_BOT)throw Error('Invalid capability approval event');
    if(!i||i.pull_request||i.state!=='open'||!Number.isSafeInteger(i.number)||i.number<1||typeof i.body!=='string')throw Error('Invalid issue event');
-   const labels=Array.isArray(i.labels)?i.labels.map(label=>typeof label==='string'?label:label?.name):null;
-   if(!labels||labels.some(label=>typeof label!=='string')||!labels.some(label=>label.toLowerCase()==='planet:capability-approved')||labels.some(label=>label.toLowerCase()==='planet:held'))throw Error('Invalid capability approval event');
+   if(event.action==='unlabeled'&&(!/^[a-f0-9]{64}$/.test(approvedBodySha256||'')||digest(i.body)!==approvedBodySha256))throw Error('Held-label removal event lacks matching live admission verification');
+   if(event.action==='labeled'){
+    const labels=Array.isArray(i.labels)?i.labels.map(label=>typeof label==='string'?label:label?.name):null;
+    if(!labels||labels.some(label=>typeof label!=='string')||!labels.some(label=>label.toLowerCase()==='planet:capability-approved')||labels.some(label=>label.toLowerCase()==='planet:held'))throw Error('Invalid capability approval event');
+   }
   }
   else if(!['opened','reopened'].includes(event.action)||!i||i.pull_request||i.state!=='open'||!Number.isSafeInteger(i.number)||i.number<1||typeof i.body!=='string')throw Error('Invalid issue event');
   if(i.body.length>MAX_RAW_BODY)reject('Proposal too long');
@@ -116,7 +121,7 @@ if(process.argv[1]&&import.meta.url===new URL('file://'+process.argv[1]).href){
   }else if(replay){
    const issue=JSON.parse(readFileSync('planet-input/replay/issue.json','utf8'));
    proposal=prepareReplayProposal(process.env.REPLAY_ISSUE_NUMBER,issue);
-  }else proposal=prepareProposal(event,process.env.FIXTURE||'valid');
+  }else proposal=prepareProposal(event,process.env.FIXTURE||'valid',{approvedBodySha256:process.env.APPROVED_BODY_SHA256});
  }
  catch(e){
   if(!(e instanceof ProposalRejected))throw e;
