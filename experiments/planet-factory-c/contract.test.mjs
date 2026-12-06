@@ -88,6 +88,16 @@ test('design no-brief skips fail closed without failing the coordinator gate',()
  assert.throws(()=>classifyBriefArtifact({total_count:2,artifacts:[{name:'planet-factory-brief-2',expired:false},{name:'planet-factory-brief-2',expired:false}]},'planet-factory-brief-2'),/Duplicate/);
  assert.throws(()=>classifyBriefArtifact({total_count:2,artifacts:[{name:'planet-factory-brief-2',expired:false}]},'planet-factory-brief-2'),/incomplete/);
 });
+test('Planet C agent stages admit only the trusted triage bot in addition to default roles',()=>{
+ for(const name of ['design','build','review']){
+  const source=readFileSync(new URL(`../../.github/workflows/planet-c-${name}.md`,import.meta.url),'utf8');
+  const lock=readFileSync(new URL(`../../.github/workflows/planet-c-${name}.lock.yml`,import.meta.url),'utf8');
+  assert.match(source,/^on:\r?\n  bots:\r?\n    - academyverso-triage\[bot\]\r?\n  workflow_call:/m,`${name} must allowlist only the installed trusted triage bot`);
+  assert.doesNotMatch(source,/^  roles:\s*all\s*$/m,`${name} must preserve the default human role gate`);
+  assert.match(lock,/GH_AW_ALLOWED_BOTS: "academyverso-triage\[bot\]"/,`${name} lock must carry the exact compiler-produced bot allowlist`);
+  assert.match(lock,/GH_AW_REQUIRED_ROLES: "admin,maintainer,write"/,`${name} lock must preserve the default human role gate`);
+ }
+});
 test('GH AW v1.4.2 confines generated OIDC permissions to framework-owned jobs',()=>{
  const lock=readFileSync(new URL('../../.github/workflows/planet-c-design.lock.yml',import.meta.url),'utf8');
  const jobs=[...lock.matchAll(/^  ([a-z][\w-]*):\r?$/gm)];

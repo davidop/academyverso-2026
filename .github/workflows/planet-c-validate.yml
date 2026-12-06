@@ -39,22 +39,6 @@ jobs:
           set -euo pipefail
           gh aw compile .github/workflows/cosmic-object-triage.md
           test -s .github/workflows/cosmic-object-triage.lock.yml
-      - name: Install compiler for Planet C build and review
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh extension remove github/gh-aw
-          gh extension install github/gh-aw --pin v1.4.1
-      - name: Compile Planet C build and review workflows
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          for file in .github/workflows/planet-c-{build,review}.md; do
-            gh aw compile "$file"
-            test -s "${file%.md}.lock.yml"
-          done
-          cp experiments/planet-factory-c/coordinator.yml .github/workflows/planet-factory-c.yml
       - name: Install compiler for Planet feature workflows
         env:
           GH_TOKEN: ${{ github.token }}
@@ -66,12 +50,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          for file in .github/workflows/planet-c-{build,review}.md; do
+            gh aw compile "$file"
+            test -s "${file%.md}.lock.yml"
+          done
           gh aw compile .github/workflows/planet-c-design.md
           test -s .github/workflows/planet-c-design.lock.yml
           for file in .github/workflows/planet-feature-{haiku-review,implementation,request-factory,risk-decision}.md; do
             gh aw compile "$file"
             test -s "${file%.md}.lock.yml"
           done
+          cp experiments/planet-factory-c/coordinator.yml .github/workflows/planet-factory-c.yml
       - name: Committed locks and coordinator match their sources
         # Lo que se ejecuta son los .lock.yml: si alguien edita el .md y no recompila, el CI debe fallar.
         run: git diff --exit-code -- .github/aw/actions-lock.json .github/workflows/
