@@ -101,7 +101,7 @@ test('GH AW v1.4.2 confines generated OIDC permissions to framework-owned jobs',
  assert.doesNotMatch(jobBlock('agent'),/id-token:\s*write/,'the model execution job must not receive OIDC token access');
  assert.equal([...lock.matchAll(/^\s+id-token: write\b/gm)].length,2,'only activation and conclusion retain compiler-required OIDC access');
 });
-test('Planet C design call grants only the OIDC permission required by its framework-owned jobs',()=>{
+test('Planet C design call grants only the permissions required by its framework-owned jobs',()=>{
  const source=readFileSync(new URL('./coordinator.yml',import.meta.url),'utf8');
  const jobs=[...source.matchAll(/^  ([a-z][\w-]*):\r?$/gm)];
  const jobBlock=name=>{
@@ -112,7 +112,7 @@ test('Planet C design call grants only the OIDC permission required by its frame
  const design=jobBlock('design');
  const permissionBlock=design.match(/^    permissions:\r?\n((?:      [\w-]+: [^\r\n]+\r?\n)+)/m);
  assert.ok(permissionBlock,'design reusable-workflow permissions must be explicit');
- assert.deepEqual(permissionBlock[1].trim().split(/\r?\n/).map(line=>line.trim()),['contents: read','actions: read','id-token: write']);
+ assert.deepEqual(permissionBlock[1].trim().split(/\r?\n/).map(line=>line.trim()),['contents: read','actions: read','id-token: write','pull-requests: read']);
  assert.equal([...source.matchAll(/^\s+id-token: write\b/gm)].length,3,'only reusable workflow callers that need compiler-owned OIDC jobs may pass the token permission');
 });
 
