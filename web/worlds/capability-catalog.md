@@ -6,8 +6,9 @@ This catalog explains what the renderer can represent for capability-gap triage.
 
 - Object types: `planeta`, `estrella`, `luna`, `agujero-negro`, `estacion`, `asteroide`.
 - Archetypes: `terrestrial`, `ocean`, `volcanic`, `ice`, `star`, `moon`, `station`, `asteroid`, `black_hole`.
-- Features: `ocean`, `volcano`, `floating_city`, `moon`, `dome`, `ring`, `craters`, `satellite`, `aurora`, `forest`, `crystal`, `abandoned_planets`.
-- Feature counts are bounded from 1 to 4. A ring may use the `gold` finish and `dawn` glow; a forest may use `bioluminescent` glow; an aurora may use `multicolor` glow. Abandoned planets are valid only for the `black_hole` archetype.
+- Features: `ocean`, `volcano`, `floating_city`, `moon`, `dome`, `ring`, `craters`, `satellite`, `aurora`, `forest`, `crystal`, `abandoned_planets`, `information_streams`, `static_ecosystems`, `escaped_agent_trace`.
+- Feature counts are bounded from 1 to 4. A ring may use the `gold` finish and `dawn` glow; a forest may use `bioluminescent` glow; an aurora may use `multicolor` glow. `abandoned_planets`, `information_streams`, `static_ecosystems`, and `escaped_agent_trace` are valid only for the `black_hole` archetype.
+- The three #124 narrative keys are static decorative geometry only: `information_streams` draws curves toward the black-hole horizon; `static_ecosystems` draws small orbiting landscape/plant clusters; `escaped_agent_trace` draws broken orbital arcs as fictional imagery. They do not ingest or absorb data, learn/adapt, generate ecosystems, execute instructions, or act autonomously. The source description remains untrusted text and cannot activate behavior.
 - Scale is limited to `small`, `standard`, or `large`. Animation is limited to `static` or `slow-orbit`. Palette and atmosphere are explicit colors and bounded numeric values.
 
 These are static, declarative visual elements. The catalog does not promise that arbitrary prose is animated, visible, or behaviorally simulated just because a related visual feature exists.
@@ -21,6 +22,6 @@ Use stable lower-case kebab-case capability keys in feature requests. These exam
 - #120 `constellation fauna`: individual transparent animals with star patterns inside them.
 - #120 `flying jellyfish`: distinct moving creature entities.
 - #120 `metallic foliage`: a material/appearance property for tree leaves; `forest` only represents a bounded decorative forest feature.
-- #124 `autonomous-agent narrative`: an agent escaping, interpreting the information paradox, or communicating a story. A black-hole archetype and decorative `abandoned_planets` do not represent this narrative behavior.
+- #124 `autonomous-agent narrative`: real agent behavior, data ingestion/absorption, learning, instruction execution, or ecosystem generation remains unsupported. The accepted static motifs `information_streams`, `static_ecosystems`, and `escaped_agent_trace` can only illustrate that story; they do not simulate its semantics.
 
 When a request combines supported visual keys with any unsupported or uncertain semantic requirement, it remains held as a whole; do not approve a partial object or imply the unsupported parts will render. Preserve the exact user text separately as untrusted source data.
