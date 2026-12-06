@@ -50,11 +50,44 @@ test('issue admission is driven only by the trusted capability-approval label',(
  assert.match(source,/!contains\(github\.event\.issue\.labels\.\*\.name, 'planet:held'\)/);
  assert.doesNotMatch(source,/github\.event\.action == 'opened'/);
 });
+test('design no-brief skips fail closed without failing the coordinator gate',()=>{
+ const source=readFileSync(new URL('./coordinator.yml',import.meta.url),'utf8');
+ const design=readFileSync(new URL('../../.github/workflows/planet-c-design.md',import.meta.url),'utf8');
+ assert.match(design,/^skip-if-decision:/m,'retain the advisory pre-agent moderation filter');
+ assert.match(source,/id: artifact[\s\S]*classify-brief-artifact\.mjs/);
+ assert.match(source,/decision: \$\{\{ steps\.gate\.outputs\.decision \|\| steps\.artifact\.outputs\.decision \}\}/);
+ assert.match(source,/if: steps\.artifact\.outputs\.available == 'true'/);
+ assert.deepEqual(classifyBriefArtifact({total_count:0,artifacts:[]},'planet-factory-brief-2'),{
+  available:false,decision:'hold',reason:'missing_brief'
+ });
+ assert.deepEqual(classifyBriefArtifact({total_count:1,artifacts:[{name:'planet-factory-brief-2',expired:false}]},'planet-factory-brief-2'),{
+  available:true,decision:null,reason:'brief_available'
+ });
+ assert.deepEqual(classifyBriefArtifact({total_count:1,artifacts:[{name:'planet-factory-brief-2',expired:true}]},'planet-factory-brief-2'),{
+  available:false,decision:'hold',reason:'expired_brief'
+ });
+ assert.throws(()=>classifyBriefArtifact({total_count:2,artifacts:[{name:'planet-factory-brief-2',expired:false},{name:'planet-factory-brief-2',expired:false}]},'planet-factory-brief-2'),/Duplicate/);
+ assert.throws(()=>classifyBriefArtifact({total_count:2,artifacts:[{name:'planet-factory-brief-2',expired:false}]},'planet-factory-brief-2'),/incomplete/);
+});
+test('GH AW v1.4.2 confines generated OIDC permissions to framework-owned jobs',()=>{
+ const lock=readFileSync(new URL('../../.github/workflows/planet-c-design.lock.yml',import.meta.url),'utf8');
+ const jobs=[...lock.matchAll(/^  ([a-z][\w-]*):\r?$/gm)];
+ const jobBlock=name=>{
+  const index=jobs.findIndex(match=>match[1]===name);
+  assert.notEqual(index,-1,`missing generated ${name} job`);
+  return lock.slice(jobs[index].index,jobs[index+1]?.index);
+ };
+ assert.match(jobBlock('activation'),/^  activation:[\s\S]*?^    permissions:\r?\n(?:^      .*\r?\n)*^      id-token: write\b/m);
+ assert.match(jobBlock('conclusion'),/^  conclusion:[\s\S]*?^    permissions:\r?\n(?:^      .*\r?\n)*^      id-token: write\b/m);
+ assert.doesNotMatch(jobBlock('agent'),/id-token:\s*write/,'the model execution job must not receive OIDC token access');
+ assert.equal([...lock.matchAll(/^\s+id-token: write\b/gm)].length,2,'only activation and conclusion retain compiler-required OIDC access');
+});
 
 import {prepareProposal,prepareReplayProposal} from './prepare.mjs';
 import {labelPlan,publication,snapshotSourceIssue,stageApprovedAdmission} from './stages.mjs';
 import {sourceBodySha256,sourceSnapshotComment} from './replay.mjs';
 import {classifyBrief} from './contract.mjs';
+import {classifyBriefArtifact} from './brief-artifact-gate.mjs';
 import {issueBody,parseIssue} from '../../worker/src/validation.mjs';
 import {existsSync,mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';

@@ -128,7 +128,7 @@ jobs:
   gate-brief:
     needs: design
     outputs:
-      decision: ${{ steps.gate.outputs.decision }}
+      decision: ${{ steps.gate.outputs.decision || steps.artifact.outputs.decision }}
     permissions:
       contents: read
       issues: write
@@ -143,12 +143,22 @@ jobs:
         with:
           name: planet-factory-proposal-${{ github.run_attempt }}
           path: handoff/proposal
+      - name: Check for the design brief artifact
+        id: artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: node experiments/planet-factory-c/classify-brief-artifact.mjs
       - name: Download brief for this attempt
+        if: steps.artifact.outputs.available == 'true'
         uses: actions/download-artifact@v8
         with:
           name: planet-factory-brief-${{ github.run_attempt }}
           path: handoff/brief
       - id: gate
+        if: steps.artifact.outputs.available == 'true'
         run: node experiments/planet-factory-c/contract.mjs brief handoff/brief/brief.json handoff/proposal/proposal.json
       - name: Advance only an accepted brief
         if: steps.gate.outputs.decision == 'accept'

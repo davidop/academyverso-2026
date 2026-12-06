@@ -32,13 +32,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh extension install github/gh-aw --pin v1.2.3
-      - name: Compile legacy Planet C and issue triage workflows
+      - name: Compile legacy issue triage workflow
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh aw compile .github/workflows/planet-c-design.md
-          test -s .github/workflows/planet-c-design.lock.yml
           gh aw compile .github/workflows/cosmic-object-triage.md
           test -s .github/workflows/cosmic-object-triage.lock.yml
       - name: Install compiler for Planet C build and review
@@ -63,11 +61,13 @@ jobs:
         run: |
           gh extension remove github/gh-aw
           gh extension install github/gh-aw --pin v1.4.2
-      - name: Compile Planet feature workflows
+      - name: Compile Planet design and feature workflows
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          gh aw compile .github/workflows/planet-c-design.md
+          test -s .github/workflows/planet-c-design.lock.yml
           for file in .github/workflows/planet-feature-{haiku-review,implementation,request-factory,risk-decision}.md; do
             gh aw compile "$file"
             test -s "${file%.md}.lock.yml"
