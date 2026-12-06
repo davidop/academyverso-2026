@@ -394,6 +394,7 @@ test('app-created feature requests are triaged only after the trusted label even
   const lock = read('../../.github/workflows/planet-feature-triage.lock.yml');
   assert.match(source, /issues:\s*\r?\n\s*types: \[labeled\]/);
   assert.match(source, /github\.event\.action == 'labeled' &&\s*\r?\n\s*github\.event\.label\.name == 'feature-request'/);
+  assert.doesNotMatch(source, /contains\(github\.event\.issue\.labels\.\*\.name, 'feature-request'\)/);
   assert.match(source, /github\.event\.issue\.user\.login == 'app\/academyverso-triage'/);
   assert.match(source, /!github\.event\.issue\.pull_request/);
   assert.match(source, /vars\.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true'/);
@@ -404,6 +405,7 @@ test('app-created feature requests are triaged only after the trusted label even
   assert.match(source, /github\.event_name == 'workflow_dispatch' && inputs\.issue_number > 0/);
   assert.match(lock, /issues:\s*\r?\n\s*types:\s*\r?\n\s*- labeled/);
   assert.match(lock, /github\.event\.action == 'labeled' &&\s*\r?\n\s*github\.event\.label\.name == 'feature-request'/);
+  assert.doesNotMatch(lock, /contains\(github\.event\.issue\.labels\.\*\.name, 'feature-request'\)/);
 });
 test('Planet C CI runs the feature-factory contract suite', () => {
   const audit = readFileSync(new URL('../../.github/workflows/planet-c-validate.yml', import.meta.url), 'utf8');

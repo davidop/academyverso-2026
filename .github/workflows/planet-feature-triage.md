@@ -18,8 +18,7 @@ if: >-
     !github.event.issue.pull_request &&
     github.event.issue.user.login == 'app/academyverso-triage' &&
     github.event.action == 'labeled' &&
-    github.event.label.name == 'feature-request' &&
-    contains(github.event.issue.labels.*.name, 'feature-request')) ||
+    github.event.label.name == 'feature-request') ||
    (github.event_name == 'workflow_dispatch' && inputs.issue_number > 0))
 permissions:
   contents: read
