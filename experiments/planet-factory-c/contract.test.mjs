@@ -29,6 +29,7 @@ test('approved static capabilities are required by the deterministic WorldSpec g
  assert.throws(()=>spec(partial,proposal),/approved scope capability missing/i);
  const complete={...partial,features:[...partial.features.filter(feature=>!capabilities.includes(feature.kind)),...capabilities.map(kind=>({kind,count:1}))]};
  assert.doesNotThrow(()=>spec(complete,proposal));
+ assert.throws(()=>spec(complete,{...proposal,approved_scope:{...proposal.approved_scope,kind:'unknown'}}),/Invalid approved static scope/i);
 });
 test('approved planetary honeycomb scope requires both the new geometry and requested moons',()=>{
  const description='Un planeta con dos lunas y color ambar, decorado con hexagonos repetidos como un panal.';

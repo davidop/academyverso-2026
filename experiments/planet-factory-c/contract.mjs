@@ -36,7 +36,7 @@ export function spec(v,proposal){
   const authorizedKind=authorized?.kind||'static_visual_lore';
   if(!['static_visual_lore','planetary_honeycomb'].includes(scope.kind)||!authorized||scope.kind!==authorizedKind||scope.approval_sha256!==authorized.fingerprint||scope.source_body_sha256!==proposal.deployment_replay.sourceBodySha256||
    JSON.stringify(scope.capabilities)!==JSON.stringify(authorized.capabilities)||JSON.stringify(scope.out_of_scope)!==JSON.stringify(authorized.outOfScope)||
-   !Array.isArray(scope.capabilities)||scope.capabilities.some(kind=>!FEATURES.includes(kind)))fail('Invalid approved scope');
+   !Array.isArray(scope.capabilities)||scope.capabilities.some(kind=>!FEATURES.includes(kind)))fail(scope.kind==='planetary_honeycomb'?'Invalid approved planetary feature scope':'Invalid approved static scope');
   if(scope.kind==='planetary_honeycomb'&&(proposal.type!=='planeta'||JSON.stringify(scope.capabilities)!==JSON.stringify(['honeycomb','moon'])))fail('Invalid approved planetary feature scope');
   const present=new Set(x.features.map(feature=>feature.kind));
   if(scope.capabilities.some(kind=>!present.has(kind)))fail('Approved scope capability missing from WorldSpec');
