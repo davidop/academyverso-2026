@@ -13,7 +13,7 @@ const next={
  'planet:build':['planet:review','planet:held'],
  'planet:review':['planet:held','planet:rejected','planet:ready']
 };
-export function labelPlan(labels,target,{allowHeldRetry=false,allowDeploymentReplay=false}={}){
+export function labelPlan(labels,target,{allowHeldRetry=false,allowDeploymentReplay=false,preserveCapabilityApproval=false}={}){
  if(!STAGES.includes(target))throw Error('Unknown stage');
  const current=labels.filter(n=>STAGES.includes(n));
  if(current.includes('planet:ready')||current.includes('planet:rejected')){if(target==='planet:held'||target==='planet:rejected')return {add:null,remove:[]};throw Error('Terminal issue cannot enter another stage');}
@@ -21,7 +21,8 @@ export function labelPlan(labels,target,{allowHeldRetry=false,allowDeploymentRep
  const from=current[0];
  if(from===target)return {add:null,remove:[]};
  const approvalLabel=labels.find(label=>typeof label==='string'&&label.toLowerCase()==='planet:capability-approved');
- const consumedApproval=target==='planet:admission'&&approvalLabel?[approvalLabel]:[];
+ const consumesApproval=target==='planet:admission'?!preserveCapabilityApproval:from==='planet:admission';
+ const consumedApproval=consumesApproval&&approvalLabel?[approvalLabel]:[];
  if((allowHeldRetry||allowDeploymentReplay)&&from==='planet:held'&&target==='planet:admission')return {add:target,remove:[from,...consumedApproval]};
  // Si la admisión falla antes de poner su etiqueta, el estado terminal debe poder aplicarse igualmente.
  if(!from&&(target==='planet:held'||target==='planet:rejected'))return {add:target,remove:[]};
@@ -74,6 +75,32 @@ async function applyLabel(api,path,labels,target,options){
  await api('POST',path+'/labels',{labels:[plan.add]});
  for(const n of plan.remove)await api('DELETE',path+'/labels/'+encodeURIComponent(n),null,true);
 }
+async function sourceSnapshotExists(api,number,expected){
+ for(let page=1;page<=20;page++){
+  const comments=await api('GET',`/issues/${number}/comments?per_page=100&page=${page}`);
+  if(!Array.isArray(comments))throw Error('Invalid issue comments response');
+  if(comments.some(comment=>comment.user?.login==='github-actions[bot]'&&comment.body===expected))return true;
+  if(comments.length<100)return false;
+ }
+ throw Error('Source comment history exceeds bounded snapshot lookup');
+}
+export async function stageApprovedAdmission(event,api,trustedBot=process.env.EXPECTED_BOT){
+ const issue=event?.issue,number=issue?.number;
+ const approvedSignal=event?.action==='labeled'&&event.label?.name==='planet:capability-approved'&&typeof trustedBot==='string'&&trustedBot!==''&&event.sender?.login===trustedBot;
+ if(!approvedSignal||!Number.isSafeInteger(number)||number<1||issue.pull_request||typeof issue.body!=='string')throw Error('Invalid capability approval event');
+ const current=await api('GET','/issues/'+number);
+ const labels=current.labels.map(label=>typeof label==='string'?label:label.name);
+ if(current.state!=='open'||current.pull_request||!labels.includes('cosmic-object')||current.body!==issue.body)throw Error('Source issue body changed or is not eligible for admission');
+ if(labels.some(label=>label.toLowerCase()==='planet:held'))throw Error('Held source issue cannot be admitted');
+ const activeStages=labels.filter(label=>STAGES.includes(label.toLowerCase())).map(label=>label.toLowerCase());
+ const approvalStillPresent=labels.some(label=>label.toLowerCase()==='planet:capability-approved');
+ const admissionAlreadyStaged=activeStages.length===1&&activeStages[0]==='planet:admission';
+ const expected=sourceSnapshotComment(number,sourceBodySha256(issue.body));
+ if(!approvalStillPresent&&!(admissionAlreadyStaged&&await sourceSnapshotExists(api,number,expected)))throw Error('Capability approval label is no longer present');
+ if(activeStages.length&&!admissionAlreadyStaged)throw Error('Ambiguous stage; manual reconciliation required');
+ await applyLabel(api,'/issues/'+number,labels,'planet:admission',{preserveCapabilityApproval:true});
+ return current;
+}
 export async function snapshotSourceIssue(event,api,trustedBot=process.env.EXPECTED_BOT){
  const issue=event?.issue,number=issue?.number;
  const approvedSignal=event?.action==='labeled'&&event.label?.name==='planet:capability-approved'&&typeof trustedBot==='string'&&trustedBot!==''&&event.sender?.login===trustedBot;
@@ -83,15 +110,13 @@ export async function snapshotSourceIssue(event,api,trustedBot=process.env.EXPEC
  const labels=current.labels.map(label=>typeof label==='string'?label:label.name);
  if(current.state!=='open'||current.pull_request||!labels.includes('cosmic-object')||current.body!==issue.body)throw Error('Source issue body changed or is not eligible for a snapshot');
  if(approvedSignal&&labels.some(label=>label.toLowerCase()==='planet:held'))throw Error('Held source issue cannot be admitted');
- if(approvedSignal&&!labels.some(label=>label.toLowerCase()==='planet:capability-approved'))throw Error('Capability approval label is no longer present');
+ const approvalStillPresent=labels.some(label=>label.toLowerCase()==='planet:capability-approved');
+ const activeStages=labels.filter(label=>STAGES.includes(label.toLowerCase())).map(label=>label.toLowerCase());
+ const admissionAlreadyStaged=activeStages.length===1&&activeStages[0]==='planet:admission';
+ if(approvedSignal&&activeStages.length>0&&!admissionAlreadyStaged)throw Error('Approved source must have exactly one active admission stage');
  const digest=sourceBodySha256(issue.body),expected=sourceSnapshotComment(number,digest);
- for(let page=1;page<=20;page++){
-  const comments=await api('GET',`/issues/${number}/comments?per_page=100&page=${page}`);
-  if(!Array.isArray(comments))throw Error('Invalid source comments response');
-  if(comments.some(comment=>comment.user?.login==='github-actions[bot]'&&comment.body===expected))return digest;
-  if(comments.length<100)break;
-  if(page===20)throw Error('Source comment history exceeds bounded snapshot lookup');
- }
+ if(await sourceSnapshotExists(api,number,expected))return digest;
+ if(approvedSignal&&!approvalStillPresent)throw Error('Capability approval label is no longer present');
  await api('POST','/issues/'+number+'/comments',{body:expected});
  return digest;
 }
@@ -198,7 +223,8 @@ if(process.argv[1]&&import.meta.url===new URL('file://'+process.argv[1]).href){
   else if(['replay','deployment_replay'].includes(action)&&command==='stage'&&target==='planet:held'&&!canMarkReplayHeld(issue)){console.log('Replay was not admitted into an active stage; issue left unchanged');}
   else if(command==='stage'){
    const approvedSignal=action==='labeled'&&event.label?.name==='planet:capability-approved'&&event.sender?.login===process.env.EXPECTED_BOT;
-   await applyLabel(api,path,labels,target,{allowHeldRetry:approvedSignal});
+   if(approvedSignal&&target==='planet:admission')await stageApprovedAdmission(event,api,process.env.EXPECTED_BOT);
+   else await applyLabel(api,path,labels,target,{allowHeldRetry:approvedSignal});
    if(action==='replay'&&target==='planet:admission'&&process.env.GITHUB_OUTPUT)appendFileSync(process.env.GITHUB_OUTPUT,'replay_admitted=true\n');
   }
   else if(command==='publish'){
