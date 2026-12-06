@@ -380,8 +380,9 @@ test('owned workflow prompts and safe-output contracts keep every agent advisory
   assert.match(merge, /pull-requests:\s*write/);
   assert.doesNotMatch(merge, /administration:\s*read|contents:\s*write/);
   assert.match(coordinator, /deployment_status:/);
-  assert.match(coordinator, /types: \[labeled\]/);
+  assert.match(coordinator, /types: \[labeled, unlabeled\]/);
   assert.match(coordinator, /github\.event\.label\.name == 'planet:capability-approved'/);
+  assert.match(coordinator, /github\.event\.label\.name == 'planet:held'/);
   assert.match(coordinator, /github\.event\.sender\.login == vars\.ACADEMYVERSO_TRIAGE_BOT/);
   assert.doesNotMatch(coordinator, /github\.event\.action == 'opened'/);
   assert.match(coordinator, /replay_admitted/);
