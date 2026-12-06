@@ -101,6 +101,20 @@ test('GH AW v1.4.2 confines generated OIDC permissions to framework-owned jobs',
  assert.doesNotMatch(jobBlock('agent'),/id-token:\s*write/,'the model execution job must not receive OIDC token access');
  assert.equal([...lock.matchAll(/^\s+id-token: write\b/gm)].length,2,'only activation and conclusion retain compiler-required OIDC access');
 });
+test('Planet C design call grants only the OIDC permission required by its framework-owned jobs',()=>{
+ const source=readFileSync(new URL('./coordinator.yml',import.meta.url),'utf8');
+ const jobs=[...source.matchAll(/^  ([a-z][\w-]*):\r?$/gm)];
+ const jobBlock=name=>{
+  const index=jobs.findIndex(match=>match[1]===name);
+  assert.notEqual(index,-1,`missing ${name} coordinator job`);
+  return source.slice(jobs[index].index,jobs[index+1]?.index);
+ };
+ const design=jobBlock('design');
+ const permissionBlock=design.match(/^    permissions:\r?\n((?:      [\w-]+: [^\r\n]+\r?\n)+)/m);
+ assert.ok(permissionBlock,'design reusable-workflow permissions must be explicit');
+ assert.deepEqual(permissionBlock[1].trim().split(/\r?\n/).map(line=>line.trim()),['contents: read','actions: read','id-token: write']);
+ assert.equal([...source.matchAll(/^\s+id-token: write\b/gm)].length,3,'only reusable workflow callers that need compiler-owned OIDC jobs may pass the token permission');
+});
 
 import {prepareProposal,prepareReplayProposal,prepareDeploymentReplay} from './prepare.mjs';
 import {labelPlan,publication,snapshotSourceIssue,stageApprovedAdmission,stageIssueAdmission} from './stages.mjs';
@@ -517,11 +531,11 @@ test('static floating cities are supported but unsupported gravitational behavio
 test('shared coordinator retains pending arrivals and delegates OIDC only to required reusable calls',()=>{
  const source=readFileSync(new URL('./coordinator.yml',import.meta.url),'utf8').replace(/\r\n/g,'\n');
  assert.match(source,/cancel-in-progress: false\n  queue: max/);
- for(const job of ['construct','review']){
+ for(const job of ['design','construct','review']){
   const block=source.split('\n  '+job+':\n')[1].split(/\n  [a-z][\w-]*:\n/)[0];
   assert.match(block,/id-token: write/);
  }
- assert.equal((source.match(/id-token: write/g)||[]).length,2);
+ assert.equal((source.match(/id-token: write/g)||[]).length,3);
 });
 
 test('public intake admits repository roles and keeps the issue-only safe-output App chain triggerable',()=>{
