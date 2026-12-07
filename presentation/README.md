@@ -20,6 +20,15 @@ Requiere Node.js 22.12+ y npm.
 
 19 diapositivas 16:9 · animaciones de clic · componentes Vue · QR SVG generados sin servicios externos · universo 3D embebido · logos oficiales por HTTPS. Las notas están dentro de slides.md (modo presentador).
 
+### Modo demo para la grabación
+
+[Guion en Slidev (seis diapositivas)](slides-demo.md). Es una segunda presentación; no sustituye la charla de 55 minutos en `slides.md`.
+
+- Desde `presentation/`, `npm run dev:demo` abre el deck local y `npm run build:demo` genera `dist-demo/`.
+- Tras fusionar y desplegar GitHub Pages: [modo demo](https://davidop.github.io/academyverso-2026/presentation-demo/). La presentación original conserva `/presentation/`.
+- La grabación sigue la Issue #37 y el vuelo en el universo publicado. El caso sintético #172/#173 es un cierre opcional; se muestra la ejecución ya registrada, sin relanzarla.
+- Las notas de presentador contienen el guion, los enlaces y los respaldos con su autoría. Claude y Codex se lanzan desde GitHub Agents, entorno Actions.
+
 ### Plantilla oficial
 
 El diseño sigue `Template Academyverso.potx` (tema Eventekki):
