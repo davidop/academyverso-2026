@@ -17,8 +17,8 @@ fonts:
 
 <div class="cover-kicker">ACADEMYVERSO 2026 / MODO DEMO</div>
 <h1 class="cover-title">Un portal<br>desde el <span class="lime">móvil</span></h1>
-<p class="cover-sub">Copilot, Claude y Codex</p>
-<p class="cover-stamp">DAVID OLIVA Y SERGIO VALVERDE</p>
+<div class="cover-sub">Copilot, Claude y Codex</div>
+<div class="cover-stamp">DAVID OLIVA Y SERGIO VALVERDE</div>
 
 
 <!--
