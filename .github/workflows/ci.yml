@@ -96,6 +96,12 @@ jobs:
       - name: Build presentation exactly as GitHub Pages will
         working-directory: presentation
         run: npm run build
+      - name: Build the separate recording deck
+        working-directory: presentation
+        run: |
+          npm run build:demo
+          test -s dist/index.html
+          test -s dist-demo/index.html
 
   slidev-visual:
     if: github.event_name == 'pull_request'

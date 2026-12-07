@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "slidev --open",
     "build": "slidev build --base /academyverso-2026/presentation/",
+    "dev:demo": "slidev slides-demo.md --open",
+    "build:demo": "slidev build slides-demo.md --base /academyverso-2026/presentation-demo/ --out dist-demo",
     "export": "slidev export --format pdf --output AcademyVerso_2026.pdf",
     "test:visual": "playwright test"
   },

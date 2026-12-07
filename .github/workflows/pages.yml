@@ -27,13 +27,14 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Build AcademyVerso Slidev
         working-directory: presentation
-        run: npm run build
+        run: npm run build && npm run build:demo
       - name: Assemble 3D web and presentation
         shell: bash
         run: |
-          mkdir -p site/presentation
+          mkdir -p site/presentation site/presentation-demo
           cp -R web/. site/
           cp -R presentation/dist/. site/presentation/
+          cp -R presentation/dist-demo/. site/presentation-demo/
           touch site/.nojekyll
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5

@@ -13,3 +13,7 @@ playwright-report/
 # APM — dependencias instaladas
 apm_modules/
 .atl/
+
+# Generated Slidev output
+/presentation/dist/
+/presentation/dist-demo/
