@@ -18,7 +18,7 @@ function safeEvidence(overrides = {}) {
     repository: { allow_auto_merge: true },
     branchProtection: { required_status_checks: { contexts: ['ci', 'Planet Feature Risk Gate'] }, required_pull_request_reviews: { required_approving_review_count: 1 } },
     checkRuns: [{ name: 'ci', status: 'completed', conclusion: 'success' }],
-    reviews: [{ user: { login: 'maintainer' }, state: 'APPROVED' }],
+    reviews: [{ user: { login: 'maintainer', type: 'User' }, state: 'APPROVED', commit_id: sha }],
     ...overrides
   };
 }
@@ -279,4 +279,43 @@ test('revokes prior auto-merge when GitHub evidence is incomplete and blocks the
   assert.equal(result.reason, 'github_evidence_unavailable_and_auto_merge_not_revoked');
   assert.ok(calls.some(call => call.path === 'https://api.github.com/graphql' && JSON.parse(call.options.body).query.startsWith('mutation')));
   assert.equal(JSON.parse(gateRun.options.body).conclusion, 'failure');
+});
+
+
+test('risk gate requires independent successful CI, not its own check alone', () => {
+  const safe = safeEvidence();
+  assert.equal(evaluateFeatureRiskGate({ ...safe, branchProtection: { ...safe.branchProtection, required_status_checks: { contexts: ['Planet Feature Risk Gate'] } }, checkRuns: [] }).action, 'human-review');
+  for (const conflicting of [
+    { name: 'ci', status: 'completed', conclusion: 'failure' },
+    { name: 'ci', status: 'in_progress', conclusion: null }
+  ]) assert.equal(evaluateFeatureRiskGate({ ...safe, checkRuns: [...safe.checkRuns, conflicting] }).action, 'human-review');
+  assert.equal(evaluateFeatureRiskGate({ ...safe, statuses: [{ context: 'ci', state: 'failure' }] }).action, 'human-review');
+});
+
+test('required app-bound CI cannot be substituted by another app or commit status', () => {
+  const safe = safeEvidence();
+  const branchProtection = { ...safe.branchProtection, required_status_checks: { contexts: ['ci', 'Planet Feature Risk Gate'], checks: [{ context: 'ci', app_id: 123 }] } };
+  const wrong = [{ ...safe.checkRuns[0], app: { id: 456 } }];
+  assert.equal(evaluateFeatureRiskGate({ ...safe, branchProtection, checkRuns: wrong, statuses: [{ context: 'ci', state: 'success' }] }).action, 'human-review');
+  assert.equal(evaluateFeatureRiskGate({ ...safe, branchProtection, checkRuns: [{ ...safe.checkRuns[0], app: { id: 123 } }] }).action, 'request-auto-merge');
+});
+
+test('human approvals must be positive, non-bot, exact-head and not opposed by changes requested', () => {
+  const safe = safeEvidence();
+  const base = safe.reviews[0];
+  const variants = [
+    { branchProtection: { ...safe.branchProtection, required_pull_request_reviews: { required_approving_review_count: 0 } } },
+    { reviews: [{ ...base, commit_id: 'f'.repeat(40) }] },
+    { reviews: [{ ...base, user: { login: 'agent[bot]', type: 'Bot' } }] },
+    { reviews: [...safe.reviews, { user: { login: 'reviewer', type: 'User' }, state: 'CHANGES_REQUESTED', commit_id: sha }] }
+  ];
+  for (const variant of variants) assert.equal(evaluateFeatureRiskGate({ ...safe, ...variant }).action, 'human-review');
+});
+
+test('renaming source or workflow code into documentation is not docs-only risk', () => {
+  const safe = safeEvidence();
+  for (const previous_filename of ['src/feature.mjs', '.github/workflows/release.yml']) {
+    assert.equal(evaluateFeatureRiskGate({ ...safe, files: [{ filename: 'docs/renamed.md', status: 'renamed', previous_filename }] }).action, 'human-review');
+  }
+  assert.equal(evaluateFeatureRiskGate({ ...safe, files: [{ filename: 'docs/renamed.md', status: 'renamed' }] }).action, 'human-review');
 });

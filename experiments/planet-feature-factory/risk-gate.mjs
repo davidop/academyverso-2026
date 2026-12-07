@@ -66,29 +66,56 @@ export function selectRiskDecisionReceipt(comments, pr, headSha, baseSha, runId)
 
 function requiredChecksPassed(protection, checks, statuses) {
   const required = protection?.required_status_checks;
-  const names = [...new Set([...(required?.contexts ?? []), ...(required?.checks ?? []).map(check => check.context)].filter(Boolean))];
-  if (names.length === 0 || !Array.isArray(checks) || !Array.isArray(statuses)) return false;
-  return names.filter(name => name !== gateCheck).every(name => checks.some(check => check.name === name && check.status === 'completed' && check.conclusion === 'success') ||
-    statuses.some(status => status.context === name && status.state === 'success'));
+  if (!required || !Array.isArray(checks) || !Array.isArray(statuses)) return false;
+  const requirements = new Map();
+  for (const context of required.contexts ?? []) {
+    if (typeof context !== 'string' || !context.trim()) return false;
+    requirements.set(context, null);
+  }
+  for (const check of required.checks ?? []) {
+    if (typeof check?.context !== 'string' || !check.context.trim()) return false;
+    const appId = check.app_id ?? null;
+    if (appId !== null && (!Number.isSafeInteger(appId) || appId === 0 || appId < -1)) return false;
+    const pinned = appId > 0 ? appId : null;
+    const previous = requirements.get(check.context);
+    if (previous !== undefined && previous !== null && pinned !== null && previous !== pinned) return false;
+    requirements.set(check.context, previous ?? pinned);
+  }
+  // The gate must not constitute its own entire CI requirement.
+  requirements.delete(gateCheck);
+  if (!requirements.size) return false;
+  return [...requirements].every(([name, appId]) => {
+    const namedChecks = checks.filter(check => check.name === name);
+    const namedStatuses = statuses.filter(status => status.context === name);
+    // A provider-bound required check cannot be satisfied by an unrelated status.
+    const candidates = appId === null ? namedChecks : namedChecks.filter(check => check.app?.id === appId);
+    if (appId !== null) return candidates.length > 0 && candidates.every(check => check.status === 'completed' && check.conclusion === 'success');
+    if (!candidates.length && !namedStatuses.length) return false;
+    return candidates.every(check => check.status === 'completed' && check.conclusion === 'success') &&
+      namedStatuses.every(status => status.state === 'success');
+  });
 }
 
-function requiredReviewsPassed(protection, reviews, author) {
+function requiredReviewsPassed(protection, reviews, author, sha) {
   const required = protection?.required_pull_request_reviews?.required_approving_review_count;
-  if (!Number.isInteger(required) || required < 0 || !Array.isArray(reviews)) return false;
-  if (required === 0) return true;
+  if (!Number.isInteger(required) || required < 1 || !Array.isArray(reviews) || !SHA.test(sha ?? '')) return false;
   const latest = new Map();
   for (const review of reviews) {
     const login = review.user?.login;
-    if (!login || login === author || login === bot || review.state === 'PENDING') continue;
+    if (!login || login === author || login === bot || /\[bot\]$/i.test(login) ||
+        review.user?.type !== 'User' || !['APPROVED', 'CHANGES_REQUESTED', 'DISMISSED'].includes(review.state)) continue;
     const previous = latest.get(login);
     if (!previous || String(review.submitted_at ?? '') >= String(previous.submitted_at ?? '')) latest.set(login, review);
   }
-  return [...latest.values()].filter(review => review.state === 'APPROVED').length >= required;
+  if ([...latest.values()].some(review => review.state === 'CHANGES_REQUESTED')) return false;
+  return [...latest.values()].filter(review => review.state === 'APPROVED' && review.commit_id?.toLowerCase() === sha).length >= required;
 }
 
 function classifyPaths(files) {
-  if (!Array.isArray(files) || files.length === 0 || files.some(file => typeof file.filename !== 'string')) return ['unclassified'];
-  return files.every(file => (file.filename.startsWith('docs/') && file.filename.toLowerCase().endsWith('.md')) || ['README.md', 'CONTRIBUTING.md', 'LICENSE'].includes(file.filename))
+  const docs = path => typeof path === 'string' && ((path.startsWith('docs/') && path.toLowerCase().endsWith('.md')) || ['README.md', 'CONTRIBUTING.md', 'LICENSE'].includes(path));
+  if (!Array.isArray(files) || files.length === 0 || files.some(file => typeof file?.filename !== 'string')) return ['unclassified'];
+  return files.every(file => docs(file.filename) && (file.status !== 'renamed' || docs(file.previous_filename)) &&
+      (file.previous_filename === undefined || docs(file.previous_filename)))
     ? ['docs-only']
     : ['source-code'];
 }
@@ -111,7 +138,7 @@ export function evaluateFeatureRiskGate({ haikuReceipt, riskReceipt, pullRequest
     changedAreas: classifyPaths(files),
     haikuReview: haikuMatches ? { headSha: sha, reviewer: bot, findings: [] } : null,
     requiredChecksPassed: protectedBranch && requiredChecksPassed(branchProtection, checkRuns, statuses),
-    requiredReviewsPassed: protectedBranch && requiredReviewsPassed(branchProtection, reviews, pullRequest?.author),
+    requiredReviewsPassed: protectedBranch && requiredReviewsPassed(branchProtection, reviews, pullRequest?.author, sha),
     allowAutoMerge: repository?.allow_auto_merge === true,
     protectedBranch
   });
