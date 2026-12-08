@@ -22,12 +22,27 @@ Requiere Node.js 22.12+ y npm.
 
 ### Modo demo para la grabación
 
-[Guion en Slidev (seis diapositivas)](slides-demo.md). Es una segunda presentación; no sustituye la charla de 55 minutos en `slides.md`.
+[Guion en Slidev (12 diapositivas, 9:20 min)](slides-demo.md). Es una segunda presentación para adjuntar al vídeo de la charla; no sustituye la presentación original de 55 minutos en `slides.md`.
 
 - Desde `presentation/`, `npm run dev:demo` abre el deck local y `npm run build:demo` genera `dist-demo/`.
 - Tras fusionar y desplegar GitHub Pages: [modo demo](https://davidop.github.io/academyverso-2026/presentation-demo/). La presentación original conserva `/presentation/`.
-- La grabación sigue la Issue #37 y el vuelo en el universo publicado. El caso sintético #172/#173 es un cierre opcional; se muestra la ejecución ya registrada, sin relanzarla.
-- Las notas de presentador contienen el guion, los enlaces y los respaldos con su autoría. Claude y Codex se lanzan desde GitHub Agents, entorno Actions.
+- Las notas incluyen locución, reparto propuesto entre David y Sergio, enlaces a evidencias, tiempos y alternativas si falla la aplicación. La duración incluye las salidas a GitHub y al universo; no se espera a agentes en directo.
+
+| Tiempo | Bloque | Evidencia o acción |
+| --- | --- | --- |
+| 00:00–01:45 | Recapitulación y portal | Issue #37, ensayo #72 y vuelo real si hay dos mundos |
+| 01:45–04:00 | Arquitectura, WorldSpec y Planet Factory | Explicar los dos circuitos: contenido y evolución de código |
+| 04:00–05:20 | Panal ámbar | Issue #156, feature #191, PR #193/#194 y recibo de replay |
+| 05:20–06:15 | Singularidad 404 | Issue #124, PR #184 y replay con alcance visual estático |
+| 06:15–07:00 | Retención de capacidades | Prisma #196/#197 y prueba sintética #172/#173 |
+| 07:00–08:30 | Gobernanza y trazabilidad | PR #198/#153, SHA exacto y recibo de replay |
+| 08:30–09:20 | Conclusión | Universo y repositorio |
+
+**Preparación:** verificar la web publicada, los dos destinos del portal y la presencia visual de los mundos antes de grabar. Abrir las Issues y PRs en pestañas ordenadas; ocultar notificaciones, credenciales y datos innecesarios. Los estados de las peticiones reflejan el 8/12/2026 y deben reconfirmarse. Si un mundo no está visible, enseñar la evidencia registrada y no afirmar que se acaba de publicar. No relanzar workflows ni fusionar código para esta grabación.
+
+**Versión corta (~7 min):** abreviar el relevo y la navegación de GitHub, mostrar Prisma sin el segundo caso sintético y condensar la trazabilidad con el cierre del panal. Mantener la diferencia entre capacidades existentes, nuevas capacidades aprobadas y peticiones retenidas.
+
+**Autoría y estado:** distinguir ensayo histórico, referencia ChatGPT y ejecuciones reales de los agentes. Claude y Codex se lanzan desde GitHub Agents, entorno Actions. La issue #149 sigue abierta; la demo no afirma autonomía completa ni auto-merge habilitado.
 
 ### Plantilla oficial
 
