@@ -1,6 +1,6 @@
 ---
 theme: default
-title: 'AcademyVerso 2026: modo demo'
+title: 'AcademyVerso 2026: del móvil al software evolutivo'
 colorSchema: dark
 aspectRatio: 16/9
 canvasWidth: 1280
@@ -15,132 +15,255 @@ fonts:
   provider: google
 ---
 
-<div class="cover-kicker">ACADEMYVERSO 2026 / MODO DEMO</div>
-<h1 class="cover-title">Un portal<br>desde el <span class="lime">móvil</span></h1>
-<div class="cover-sub">Copilot, Claude y Codex</div>
+<div class="cover-kicker">ACADEMYVERSO 2026 / DEMO EXTENDIDA</div>
+<h1 class="cover-title">Del móvil<br>al software<br><span class="lime">evolutivo</span></h1>
+<div class="cover-sub">Copilot, Claude, Codex y Planet Factory</div>
 <div class="cover-stamp">DAVID OLIVA Y SERGIO VALVERDE</div>
 
-
 <!--
-David abre (10 s): «Vamos a dirigir desde el móvil el trabajo para conectar dos mundos. Al final cruzaremos el portal».
-Pieza independiente para añadir a la grabación. Duración orientativa: 3 minutos más 45 segundos opcionales.
-Si editáis el vídeo, recortad las esperas y señalad qué es un ensayo o un respaldo. No presentéis un montaje como una ejecución nueva.
+00:00–00:20 · David. «En la charla creamos un universo entre todos y delegamos trabajo en agentes desde el móvil. Aquí recuperamos la demo que no pudimos completar y enseñamos cómo el producto puede evolucionar cuando alguien pide algo que aún no existe».
+Pieza independiente para añadir al vídeo del evento. Duración objetivo: 9:20, incluyendo pantallas de GitHub y del universo; se puede recortar a 7 minutos omitiendo los detalles de revisión y el segundo caso retenido. Mostrar ejecuciones históricas como tales, no relanzar agentes, publicar objetos ni fusionar código durante la grabación. 
 -->
 
 ---
 layout: demo-space
 ---
 
-<div class="kicker">01 / RELEVO DE AGENTES</div>
-<h1 class="headline">Una sola Issue para el relevo</h1>
-<p class="demo-intro">La #37 reúne la misión en GitHub. Cada agente continúa el trabajo del anterior en la rama de ensayo.</p>
+<div class="kicker">01 / LA MISIÓN ORIGINAL</div>
+<h1 class="headline compact">Una Issue. <span class="gradient">Tres agentes.</span></h1>
+<p class="demo-intro">El encargo del evento era conectar dos mundos. Cada agente tenía un papel dentro del mismo relevo.</p>
 
 <div class="demo-grid">
-  <section><h2>01. Copilot</h2><p>Construye el portal. El relevo arranca en GitHub Mobile.</p></section>
-  <section><h2>02. Claude</h2><p>Mejora la iluminación y las partículas.</p></section>
-  <section><h2>03. Codex</h2><p>Verifica el cambio con pruebas y revisa CI.</p></section>
+  <section><h2>Copilot · construir</h2><p>Inicia el encargo desde GitHub Mobile.</p></section>
+  <section><h2>Claude · mejorar</h2><p>Continúa el trabajo en GitHub Agents.</p></section>
+  <section><h2>Codex · verificar</h2><p>Revisa código, pruebas y checks.</p></section>
 </div>
-
-<p class="demo-note">Claude y Codex: pestaña Agents de GitHub, entorno Actions.</p>
 <div class="demo-links">
-  <a class="action-link" href="https://github.com/davidop/academyverso-2026/issues/37">Abrir misión #37</a>
-  <a href="https://github.com/davidop/academyverso-2026/issues/72">Ver ensayo #72</a>
+  <a class="action-link" href="https://github.com/davidop/academyverso-2026/issues/37">Abrir misión</a>
+  <a href="https://github.com/davidop/academyverso-2026/issues/72">Ver ensayo registrado</a>
 </div>
 
 <!--
-75–90 s. David abre #37 y muestra Copilot en GitHub Mobile. Sergio enseña el relevo a Claude en GitHub Agents, entorno Actions y rama demo/portal-seed-26nov. David muestra Codex por la misma vía y abre los checks del ensayo.
-En #72 se usaron las PR #73, #88 y #94. Si enseñáis los respaldos #23–#25, decid que se prepararon con ChatGPT. No asignéis Claude desde el panel de asignados de la Issue. No hace falta abrir PR, fusionar ni relanzar workflows durante esta grabación.
+00:20–01:05 · Sergio. Abrir la Issue #37, mostrar el flujo de asignación a Copilot en móvil y el ensayo #72 (PR #73, #88 y #94). Claude y Codex se lanzan desde GitHub Agents, entorno Actions, rama demo/portal-seed-26nov. No confundir selector de modelo de chat con agente. Las PR #23–#25 son respaldos escritos con ChatGPT; no atribuirlas a los agentes ni presentar el ensayo como ejecución en directo. Frase puente: «Esto es una funcionalidad que nosotros decidimos construir. ¿Y si la necesidad nace del propio usuario?»
 -->
 
 ---
 layout: demo-space
 ---
 
-<div class="kicker">02 / UNIVERSO 3D</div>
-<h1 class="headline">El vuelo entre dos mundos</h1>
-<p class="demo-intro">Elegimos origen y destino, cruzamos el portal y volvemos a la galaxia.</p>
+<div class="kicker">02 / EL RESULTADO</div>
+<h1 class="headline compact">Un portal entre dos mundos</h1>
+<p class="demo-intro">La aplicación publicada permite seleccionar dos objetos distintos, viajar y regresar a la galaxia.</p>
 
 <div class="demo-route" aria-label="Recorrido ilustrativo entre dos mundos">
-  <div><span class="demo-planet" aria-hidden="true"></span><strong>Marea Azul</strong></div>
+  <div><span class="demo-planet" aria-hidden="true"></span><strong>Origen</strong></div>
   <div><span class="demo-gate" aria-hidden="true"></span><strong>Portal</strong></div>
-  <div><span class="demo-planet demo-planet-dest" aria-hidden="true"></span><strong>Segundo mundo</strong></div>
+  <div><span class="demo-planet demo-planet-dest" aria-hidden="true"></span><strong>Destino</strong></div>
 </div>
-
 <div class="demo-links">
   <a class="action-link" href="https://davidop.github.io/academyverso-2026/#universe">Abrir el universo</a>
-  <a href="https://github.com/davidop/academyverso-2026/issues/130">Ver Marea Azul #130</a>
+  <a href="https://github.com/davidop/academyverso-2026/pull/22">Ver integración de referencia</a>
 </div>
 
 <!--
-Sergio toma el control (45–60 s): abre Universo, selecciona dos mundos distintos, activa el portal, deja que se vea el destino y pulsa Regresar.
-Comprobad la tarjeta de Marea Azul y el segundo mundo justo antes de grabar. Si no hay dos en el universo, usad el modo de ejemplo y nombradlo como tal. Si la web falla, usad un clip disponible del vuelo y rotuladlo.
-El vuelo muestra la versión estable (PR #22). No atribuir el despliegue a una ejecución nueva ni a las PR de referencia ChatGPT como si fueran trabajo de los tres agentes.
+01:05–01:45 · David. Abrir el universo publicado y realizar un vuelo real, regresar. Comprobar antes de grabar que existen dos objetos distintos. Si se usa modo de ejemplo, decirlo y rotularlo. Si falla, mostrar clip identificado. La PR #22 es código de referencia ChatGPT, no atribuirla al relevo. Evitar esperar en pantalla a nuevos agentes. Corte: «Ahora veamos la arquitectura que hay detrás de cada planeta».
 -->
 
 ---
 layout: demo-space
 ---
 
-<div class="kicker">03 / PRUEBA OPCIONAL</div>
-<h1 class="headline">¿Y si pedimos una cascada que suba?</h1>
-<p class="demo-intro">Una solicitud de prueba plantea algo que el generador aún no admite.</p>
-<blockquote class="demo-quote">«Un planeta con cascadas que ascienden al cielo»</blockquote>
+<div class="kicker">03 / ARQUITECTURA DEL PRODUCTO</div>
+<h1 class="headline compact">De la idea al universo</h1>
+<p class="demo-intro">La Issue es el registro de la petición. El navegador no ejecuta código generado por la IA.</p>
 
-<div class="demo-links">
-  <a class="action-link" href="https://github.com/davidop/academyverso-2026/issues/172">Abrir solicitud de prueba #172</a>
+<div class="flow" aria-label="Flujo de una solicitud de planeta">
+  <div class="node"><b>Móvil o web</b><small>Descripción creativa</small></div><span class="arrow" aria-hidden="true">→</span>
+  <div class="node"><b>GitHub Issues</b><small>Registro trazable</small></div><span class="arrow" aria-hidden="true">→</span>
+  <div class="node"><b>Actions + IA</b><small>Triage y validación</small></div><span class="arrow" aria-hidden="true">→</span>
+  <div class="node"><b>Worker + D1</b><small>Ingesta y persistencia</small></div><span class="arrow" aria-hidden="true">→</span>
+  <div class="node"><b>Three.js</b><small>Universo en Pages</small></div>
 </div>
+<p class="demo-note">La generación de contenido y los cambios de código son dos circuitos distintos.</p>
 
 <!--
-David abre los 45 s opcionales. Aclarad que #172 es una prueba sintética, no una aportación de asistentes. Si se omite este bloque, saltad a la diapositiva 6.
+01:45–02:30 · David. Señalar los cinco pasos. El formulario web usa un Worker con credenciales en servidor; GitHub Mobile crea la Issue. GitHub Actions aplica triage y las validaciones, Worker/D1 almacenan y Three.js renderiza en Pages. El navegador consulta periódicamente los datos, no hay garantía de latencia instantánea. Aclarar que el diagrama simplifica la topología y que no se está activando Foundry ni prometiendo despliegues adicionales.
 -->
 
 ---
 layout: demo-space
 ---
 
-<div class="kicker">03 / RESULTADO DE LA PRUEBA</div>
-<h1 class="headline">La solicitud quedó en espera</h1>
-<p class="demo-intro">El flujo registró la capacidad que faltaba y no publicó un mundo a medias.</p>
+<div class="kicker">04 / EL CONTRATO</div>
+<h1 class="headline compact">La IA propone. <span class="gradient">WorldSpec limita.</span></h1>
+<p class="demo-intro">WorldSpec V1 define qué puede representar el motor, sin aceptar JavaScript, shaders arbitrarios ni assets externos.</p>
 
 <div class="demo-grid">
-  <section><h2>#172: en espera</h2><p>El planeta solicitado no se publicó.</p></section>
-  <section><h2>#173: capacidad pendiente</h2><p>El flujo abrió una solicitud vinculada.</p></section>
-  <section><h2>5 de 5 tareas</h2><p>La ejecución terminó correctamente, sin aprobar el cambio.</p></section>
+  <section><h2>Descripción</h2><p>Planeta ámbar con dos lunas y un panal.</p></section>
+  <section><h2>Contrato declarativo</h2><p>Arquetipo, paleta, semilla, features y límites.</p></section>
+  <section><h2>Renderer</h2><p>Construcción procedural reproducible.</p></section>
 </div>
-
 <div class="demo-links">
-  <a class="action-link" href="https://github.com/davidop/academyverso-2026/issues/173#issuecomment-7455960016">Ver registro #173</a>
-  <a href="https://github.com/davidop/academyverso-2026/actions/runs/47638789111">Ver ejecución en GitHub Actions</a>
+  <a class="action-link" href="https://github.com/davidop/academyverso-2026/blob/main/docs/worldgen-design.md">Ver contrato WorldGen</a>
 </div>
 
 <!--
-Sergio (30–35 s): mostrar planet:held en #172, abrir #173 y enseñar que el resultado fue orientativo y mantuvo la espera.
-Las cinco tareas terminaron correctamente. Eso no significa que la cascada esté implementada ni que se haya aprobado publicarla. Usar la ejecución existente, sin relanzar.
+02:30–03:10 · Sergio. Explicar la diferencia entre inventar un mundo y programar una funcionalidad. La IA propone un JSON WorldSpec validado; el renderer implementa la geometría y los límites. Si se pide algo no representable, no se inventa una equivalencia. El ejemplo del panal es el resultado después de ampliar el catálogo, no afirmar que existía antes. No afirmar que Foundry esté activado.
 -->
 
 ---
 layout: demo-space
 ---
 
-<div class="kicker">04 / RECURSOS</div>
-<h1 class="headline">De la misión al resultado</h1>
-<p class="demo-intro">La Issue permite seguir el trabajo. El portal muestra la versión publicada.</p>
+<div class="kicker">05 / PLANET FACTORY</div>
+<h1 class="headline compact">¿Y si el producto no sabe hacerlo?</h1>
+<p class="demo-intro">Una petición no soportada se mantiene retenida. La factoría registra la capacidad que falta.</p>
 
-<div class="demo-grid demo-grid-two">
-  <section>
-    <h2>La misión y sus cambios</h2>
-    <p><a href="https://github.com/davidop/academyverso-2026/issues/37">Ver la Issue #37</a></p>
-    <p><a href="https://github.com/davidop/academyverso-2026">Abrir el repositorio</a></p>
-  </section>
-  <section>
-    <h2>El portal en el universo</h2>
-    <p><a href="https://davidop.github.io/academyverso-2026/#universe">Explorar el universo</a></p>
-  </section>
+<div class="flow" aria-label="Flujo de evolución por capacidad ausente">
+  <div class="node"><b>Detectar</b><small>Brecha en WorldSpec</small></div><span class="arrow" aria-hidden="true">→</span>
+  <div class="node"><b>Retener</b><small>Sin publicar a medias</small></div><span class="arrow" aria-hidden="true">→</span>
+  <div class="node"><b>Proponer</b><small>Feature request</small></div><span class="arrow" aria-hidden="true">→</span>
+  <div class="node"><b>Construir</b><small>PR, CI y revisión</small></div><span class="arrow" aria-hidden="true">→</span>
+  <div class="node"><b>Reprocesar</b><small>Tras despliegue y aprobación</small></div>
 </div>
-
-<p class="demo-note">David Oliva y Sergio Valverde</p>
+<p class="demo-note">Si la capacidad existe, se sigue la ruta normal de generación. Si no, el producto evoluciona con control humano.</p>
 
 <!--
-Despedida (10 s): «Si queréis seguir el trabajo, todo empieza en la Issue #37. Y si queréis probar el resultado, abrid el universo».
-Antes de grabar: abrir la misión y los checks, tener dos mundos listos, y preparar #172, #173 y el run si se incluye el cierre opcional. Activar No molestar y ocultar notificaciones, credenciales y datos de asistentes.
+03:10–04:00 · Sergio. Explicar el ciclo: petición original, detección, issue vinculada y deduplicación, triage de feature, aprobación humana, implementación mediante PR, despliegue y replay verificado. La petición no se publica parcialmente. Los agentes no reciben permiso de merge o despliegue por detectar una brecha. Las capacidades que no son apropiadas pueden rechazarse o acotarse. Mostrar que Planet Factory orquesta el caso específico mediante GitHub Agentic Workflows.
+-->
+
+---
+layout: demo-space
+---
+
+<div class="kicker">06 / CASO COMPLETADO</div>
+<h1 class="headline compact">El planeta del panal ámbar</h1>
+<p class="demo-intro">Una solicitud real pedía dos lunas y una geometría hexagonal que el catálogo no tenía.</p>
+
+<blockquote class="demo-quote">«Un planeta de color ámbar con dos lunas, decorado con una estructura geométrica repetitiva de hexágonos»</blockquote>
+<div class="demo-grid" style="margin-top: 20px;">
+  <section><h2>Antes</h2><p>Retenido: faltaba la geometría.</p></section>
+  <section><h2>Cambio</h2><p>Panal esférico estático y determinista.</p></section>
+  <section><h2>Después</h2><p>Replay completado con las dos lunas.</p></section>
+</div>
+<div class="demo-links">
+  <a class="action-link" href="https://github.com/davidop/academyverso-2026/issues/156">Solicitud y evidencias</a>
+  <a href="https://github.com/davidop/academyverso-2026/pull/193">Implementación</a>
+  <a href="https://github.com/davidop/academyverso-2026/pull/194">Corrección de replay</a>
+</div>
+
+<!--
+04:00–05:20 · David. Caso central, mostrar pantallas reales: Issue #156, comentario de retención, feature #191 (y #192), PR #193 con WorldSpec y renderer, PR #194 con alcance permitido de replay. Abrir el comentario final de #156: https://github.com/davidop/academyverso-2026/issues/156#issuecomment-7465162977 y el recibo https://github.com/davidop/academyverso-2026/issues/156#issuecomment-7465162774. El recibo registra complete y el WorldSpec contiene moon count 2 y honeycomb count 1. Abrir el universo y buscar hachiLacajaambar; mostrar el panal solo si el objeto se encuentra y se ve. No confundir recibo de replay con una prueba independiente del renderer publicado. Si no aparece, usar evidencia del PR rotulada como tal. Señalar que la primera implementación necesitó corregir el parser de aprobación antes de que el replay funcionara.
+-->
+
+---
+layout: demo-space
+---
+
+<div class="kicker">07 / CASO CON ALCANCE ACOTADO</div>
+<h1 class="headline compact">Singularidad 404</h1>
+<p class="demo-intro">La idea original describía un agente que aprendía y creaba ecosistemas. El resultado aceptado es una representación visual ficticia.</p>
+
+<div class="demo-grid">
+  <section><h2>Petición original</h2><p>Comportamiento autónomo no soportado.</p></section>
+  <section><h2>Decisión</h2><p>Limitar a narrativa y motivos estáticos.</p></section>
+  <section><h2>Resultado</h2><p>Corrientes de información, ecosistemas orbitales y trazos visuales.</p></section>
+</div>
+<div class="demo-links">
+  <a class="action-link" href="https://github.com/davidop/academyverso-2026/issues/124">Solicitud y replay</a>
+  <a href="https://github.com/davidop/academyverso-2026/pull/184">Capacidad visual</a>
+</div>
+
+<!--
+05:20–06:15 · Sergio. Mostrar #124 y la feature #182. Abrir el comentario que explica qué no se implementa y después la evidencia del replay: https://github.com/davidop/academyverso-2026/issues/124#issuecomment-7459996613. La PR #184 incorporó motivos estáticos; el alcance fue aprobado y quedó vinculado a la petición modificada. No existe aprendizaje, ingestión de datos, autonomía real ni ejecución de instrucciones. Buscar Singularidad 404 en el universo solo si se verifica antes de grabar; si no, mostrar la evidencia. La lección es que entender una intención no equivale a autorizar todas sus consecuencias.
+-->
+
+---
+layout: demo-space
+---
+
+<div class="kicker">08 / CASO RETENIDO</div>
+<h1 class="headline compact">También debe saber decir <span class="gradient">todavía no</span></h1>
+<p class="demo-intro">No todas las peticiones deben convertirse inmediatamente en código ni en un planeta publicado.</p>
+
+<div class="demo-grid demo-grid-two">
+  <section><h2>Prisma Holo QA</h2><p>Superficie holográfica y translúcida: dos capacidades pendientes.</p></section>
+  <section><h2>Cascada inversa</h2><p>Prueba sintética: un océano no es una cascada que asciende.</p></section>
+</div>
+<div class="demo-links">
+  <a class="action-link" href="https://github.com/davidop/academyverso-2026/issues/196">Prisma: solicitud</a>
+  <a href="https://github.com/davidop/academyverso-2026/issues/197">Prisma: feature</a>
+  <a href="https://github.com/davidop/academyverso-2026/issues/172">Cascada: prueba</a>
+  <a href="https://github.com/davidop/academyverso-2026/issues/173">Cascada: feature</a>
+</div>
+
+<!--
+06:15–07:00 · David. Abrir #196 y #197 (distinguir que Prisma es QA, no aportación de asistentes). Mostrar el comentario de retención. Si hay tiempo enseñar #172/#173, prueba sintética, y el run registrado https://github.com/davidop/academyverso-2026/actions/runs/47638789111. Un workflow exitoso no significa que la feature esté aprobada ni implementada. Estos eran sus estados al preparar el deck el 8/12/2026; reconfirmarlos antes de grabar o explicar su evolución. No relanzar ni publicar los casos de prueba.
+-->
+
+---
+layout: demo-space
+---
+
+<div class="kicker">09 / CONTROL DE ENTREGA</div>
+<h1 class="headline compact">El modelo no decide qué entra</h1>
+<p class="demo-intro">El resultado de un agente es una propuesta. Las políticas deterministas conservan la autoridad.</p>
+
+<div class="demo-grid">
+  <section><h2>Evidencia exacta</h2><p>SHA del código, origen de checks y alcance aprobado.</p></section>
+  <section><h2>Revisión independiente</h2><p>CI y revisión humana; una aprobación antigua no basta.</p></section>
+  <section><h2>Fail-closed</h2><p>Si falta evidencia o hay conflicto, no avanzar.</p></section>
+</div>
+<div class="demo-links">
+  <a class="action-link" href="https://github.com/davidop/academyverso-2026/pull/198">Ver hardening de riesgo</a>
+  <a href="https://github.com/davidop/academyverso-2026/pull/153">Ver reglas de decisión</a>
+</div>
+
+<!--
+07:00–07:50 · Sergio. Abrir PR #198 y destacar CI independiente, check-app identity y aprobación humana sobre el SHA exacto. Los renombrados desde código/workflows a documentación siguen siendo de alto riesgo. La IA puede escalar el riesgo, no reducir el de las reglas deterministas. #153/#198 no habilitan auto-merge ni cambian protecciones. Diferenciar revisión agéntica de autorización. No afirmar que todo el circuito está terminado: #149 sigue abierto.
+-->
+
+---
+layout: demo-space
+---
+
+<div class="kicker">10 / TRAZABILIDAD</div>
+<h1 class="headline compact">No basta con que el PR esté verde</h1>
+<p class="demo-intro">La necesidad original debe volver al circuito de producto tras un despliegue comprobable.</p>
+
+<div class="demo-grid">
+  <section><h2>Identidad</h2><p>Issue y hash de la petición.</p></section>
+  <section><h2>Entrega</h2><p>SHA del merge y del despliegue.</p></section>
+  <section><h2>Replay</h2><p>Alcance aprobado, WorldSpec y recibo.</p></section>
+</div>
+<div class="demo-links">
+  <a class="action-link" href="https://github.com/davidop/academyverso-2026/issues/156#issuecomment-7465162774">Abrir recibo de replay</a>
+  <a href="https://github.com/davidop/academyverso-2026/pull/194">Ver alcance aprobado</a>
+</div>
+
+<!--
+07:50–08:30 · David. Mostrar el replay-key del panal: feature, merge, deploy, planet, hash de origen y scope. Explicar que el recibo completo permite rastrear qué versión y autorización se usaron. Evitar enseñar el payload base64 entero, secretos, notificaciones o datos de terceros. El estado complete acredita el circuito registrado, no prueba por sí solo que la escena esté visible en todos los dispositivos.
+-->
+
+---
+layout: demo-space
+---
+
+<div class="kicker">11 / CONCLUSIÓN</div>
+<h1 class="headline compact">De generar mundos a <span class="gradient">evolucionar software</span></h1>
+<p class="demo-intro">La misma petición puede ser contenido o revelar una nueva necesidad de producto.</p>
+
+<div class="demo-grid">
+  <section><h2>Contenido</h2><p>Generar con capacidades existentes.</p></section>
+  <section><h2>Evolución</h2><p>Crear backlog cuando falta una capacidad.</p></section>
+  <section><h2>Gobernanza</h2><p>Validar, aprobar, entregar y recuperar la petición.</p></section>
+</div>
+<div class="demo-links">
+  <a class="action-link" href="https://davidop.github.io/academyverso-2026/#universe">Explorar AcademyVerso</a>
+  <a href="https://github.com/davidop/academyverso-2026">Código y evidencias</a>
+  <a href="https://davidop.github.io/academyverso-2026/sesion.html">Recursos de la charla</a>
+</div>
+
+<!--
+08:30–09:20 · Ambos. «El móvil es la puerta de entrada; GitHub es el registro; la IA propone; los contratos y las personas ponen los límites». No es software que se modifica sin control: es una demostración de desarrollo guiado por necesidades reales y gobernado. Recapitular el panal completado, Singularidad acotada y los casos retenidos. Cerrar sobre el universo real o la diapositiva. Antes de grabar: comprobar links, dos mundos, objetos, estados de issues, navegador y audio; abrir pestañas ordenadas; ocultar credenciales y notificaciones. Rotular toda ejecución histórica, respaldo o simulación.
 -->
