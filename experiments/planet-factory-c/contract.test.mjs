@@ -52,6 +52,14 @@ test('review must approve exact hash and contain no findings',()=>{
  assert.throws(()=>review({decision:'approve',spec_sha256:hash('different'),findings:[]},h));
  assert.throws(()=>review({decision:'reject',spec_sha256:h,findings:[]},h));
  assert.throws(()=>review({decision:'approve',spec_sha256:h,findings:['missing moon']},h));
+ // #210: a reviewer that retypes the digest and drops two characters must stay unbound.
+ assert.throws(()=>review({decision:'approve',spec_sha256:h.slice(0,12)+h.slice(14),findings:[]},h),/not bound to exact candidate/);
+});
+test('review prompt inserts the digest from the file instead of retyping it',()=>{
+ const prompt=readFileSync(new URL('../../.github/workflows/planet-c-review.md',import.meta.url),'utf8');
+ assert.match(prompt,/Never type, copy or paraphrase the digest yourself/);
+ assert.match(prompt,/"\$\(tr -d '\\n' < planet-input\/spec\.sha256\)" > planet-output\/review\.json/);
+ assert.match(prompt,/grep -qF/);
 });
 test('replay writes require default-branch dispatch and the generated coordinator stays in sync',()=>{
  const source=readFileSync(new URL('./coordinator.yml',import.meta.url),'utf8');
