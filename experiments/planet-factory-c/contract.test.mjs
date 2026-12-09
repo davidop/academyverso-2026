@@ -593,3 +593,17 @@ test('deployment dispatcher owns actions write and resumes receipts without desi
  assert.match(block('resume-publication'),/stages\.mjs resume/);
  assert.doesNotMatch(block('resume-publication'),/COPILOT_GITHUB_TOKEN|planet-c-build|planet-c-review/);
 });
+test('approved catalog scope requires every listed WorldSpec feature and its fixed exclusions',()=>{
+ const description='Un asteroide gigante con cristales violetas y un anillo luminoso.';
+ const world=fallbackWorldSpec({issue_number:201,type:'asteroide',name:'Reacting',description});
+ const capabilities=['crystal','ring'];
+ const outOfScope=['arbitrary_geometry','dynamic_geometry','executable_code','external_assets','placement_controls','shader_execution','user_supplied_geometry'];
+ const fingerprint='e'.repeat(64),sourceHash='f'.repeat(64);
+ const proposal={type:'asteroide',description,deployment_replay:{sourceBodySha256:sourceHash,approvedScope:{kind:'catalog_features',capabilities,outOfScope,fingerprint}},approved_scope:{kind:'catalog_features',capabilities,out_of_scope:outOfScope,source_body_sha256:sourceHash,approval_sha256:fingerprint}};
+ assert.doesNotThrow(()=>spec(world,proposal));
+ assert.throws(()=>spec({...world,features:world.features.filter(f=>f.kind!=='ring')},proposal),/approved scope capability missing/i);
+ const reordered=['ring','crystal'];
+ assert.throws(()=>spec(world,{...proposal,deployment_replay:{...proposal.deployment_replay,approvedScope:{...proposal.deployment_replay.approvedScope,capabilities:reordered}},approved_scope:{...proposal.approved_scope,capabilities:reordered}}),/Invalid approved catalog feature scope/i);
+ const narrowed=['external_assets'];
+ assert.throws(()=>spec(world,{...proposal,deployment_replay:{...proposal.deployment_replay,approvedScope:{...proposal.deployment_replay.approvedScope,outOfScope:narrowed}},approved_scope:{...proposal.approved_scope,out_of_scope:narrowed}}),/Invalid approved catalog feature scope/i);
+});

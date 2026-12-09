@@ -236,3 +236,24 @@ test('approved feature replay stays blocked until its exact structured scope app
  const approvedFeature={...featureIssue,labels:['feature-request','feature:approved-for-implementation']};
  assert.throws(()=>authorizeDeploymentReplay({...input(),featureIssue:approvedFeature}),/scope approval/i);
 });
+test('trusted catalog scope approval accepts any sorted WorldSpec feature set without a per-capability profile',()=>{
+ const asteroidBody='### Tipo de objeto\n\nasteroide\n\n### Alias del explorador\n\nQA\n\n### Nombre del objeto\n\nReacting\n\n### Descripción creativa\n\nUn asteroide gigante con cristales violetas y un anillo luminoso.';
+ const digest=sourceBodySha256(asteroidBody);
+ const source={number:201,state:'open',body:asteroidBody,labels:['cosmic-object','planet:held']};
+ const feature={number:202,state:'closed',body:`Originating planet request: #201\nSource issue body SHA-256: ${digest}\n`,labels:['feature-request','feature:approved-for-implementation']};
+ const pull={number:210,merged:true,mergeCommitSha:mergeSha,body:'Closes #202',labels:['agent-proposed']};
+ const outOfScope='arbitrary_geometry,dynamic_geometry,executable_code,external_assets,placement_controls,shader_execution,user_supplied_geometry';
+ const approvalFor=(capabilities,exclusions=outOfScope)=>`<!-- academyverso-planet-scope-approval:v1 -->\nfeature-issue: #202\nsource-issue: #201\nsource-body-sha256: ${digest}\napproved-capabilities: ${capabilities}\nout-of-scope: ${exclusions}\nprojection-body-base64: ${Buffer.from(asteroidBody).toString('base64url')}`;
+ const authorize=body=>authorizeDeploymentReplay({...input(),featureIssue:feature,sourceIssue:source,pr:pull,
+  sourceComments:[{user:'triage-bot[bot]',body:`[planet-feature-source:v1]\nfeature-request: #202\nsource-issue: 201\nsource-body-sha256: ${digest}\n${sourceSnapshotComment(201,digest)}`}],
+  scopeApprovalComments:[{user:'svg153',authorAssociation:'COLLABORATOR',body}],trustedTriageBot:'triage-bot[bot]'});
+ const result=authorize(approvalFor('crystal,ring'));
+ assert.equal(result.approvedScope.kind,'catalog_features');
+ assert.deepEqual(result.approvedScope.capabilities,['crystal','ring']);
+ assert.deepEqual(result.approvedScope.outOfScope,outOfScope.split(','));
+ assert.match(result.idempotencyKey,new RegExp(result.approvedScope.fingerprint));
+ for(const capabilities of ['ring,crystal','crystal,crystal','crystal,metallic_surface','crystal,information_streams','',' crystal'])
+  assert.throws(()=>authorize(approvalFor(capabilities)),/scope approval/i,capabilities);
+ assert.throws(()=>authorize(approvalFor('crystal,ring','external_assets')),/scope approval/i);
+ assert.equal(authorize(approvalFor('honeycomb,moon')).approvedScope.kind,'planetary_honeycomb');
+});
