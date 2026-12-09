@@ -48,6 +48,8 @@ jobs:
           node --test web/test/travel.test.mjs
           node --check web/portal.mjs
           node --test web/test/portal.test.mjs
+          node --check web/char-count.mjs
+          node --test web/test/char-count.test.mjs
           node --test web/test/session-links.test.mjs
           node --test web/test/embed-mode.test.mjs
           node --test scripts/skills-sync.test.mjs

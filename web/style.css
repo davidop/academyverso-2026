@@ -125,3 +125,5 @@ body.embed .space-section{max-width:none;margin:0;padding:0;height:100dvh}
 body.embed #viewport{height:100dvh;border:0;border-radius:0;box-shadow:none}
 body.embed #fallback-text{top:auto;bottom:20px}
 body.embed .travel-panel{position:fixed;left:20px;right:20px;bottom:20px;margin:0;z-index:20}
+/* Description character count: the text changes with the state, colour only reinforces it (>= 7.6:1 on the dialog). */
+.char-count{margin:-8px 0 12px;text-align:right;font-variant-numeric:tabular-nums}.char-count[data-state="warn"]{color:#ffd58a}.char-count[data-state="limit"]{color:#ffb4a8;font-weight:700}
