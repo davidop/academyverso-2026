@@ -131,3 +131,22 @@ test('black-hole narrative visuals reject wrong archetypes and out-of-range coun
  }
  assert.throws(()=>validateWorldSpec({...blackHole,features:[{kind:'autonomous_agent',count:1}]}),/invalid feature/i);
 });
+test('factory specs only accept features the archetype renders; legacy validation stays permissive',async()=>{
+ const {validateFactorySpec}=await import('../../worker/src/worldgen/factory.mjs');
+ const {RENDERED_FEATURES,FEATURES,ARCHETYPES,unrenderedFeatures}=await import('../worlds/spec.mjs');
+ for(const archetype of ARCHETYPES){
+  assert.ok(Array.isArray(RENDERED_FEATURES[archetype]),archetype);
+  assert.ok(RENDERED_FEATURES[archetype].every(kind=>FEATURES.includes(kind)),archetype);
+ }
+ const asteroid=features=>({schemaVersion:1,seed:201,archetype:'asteroid',scale:'large',palette:{primary:'#1A1A22',secondary:'#8561D7',emissive:'#B07CFF'},features,atmosphere:{color:'#8561D7',intensity:.25},animation:'static'});
+ const supported=asteroid([{kind:'crystal',count:3},{kind:'ring',count:1},{kind:'craters',count:2}]);
+ assert.deepEqual(unrenderedFeatures(supported),[]);
+ assert.doesNotThrow(()=>validateFactorySpec(supported,'asteroide'));
+ const volcanic=asteroid([{kind:'crystal',count:1},{kind:'volcano',count:1}]);
+ assert.deepEqual(unrenderedFeatures(volcanic),['volcano']);
+ assert.doesNotThrow(()=>validateWorldSpec(volcanic),'persisted legacy specs keep resolving');
+ assert.throws(()=>validateFactorySpec(volcanic,'asteroide'));
+ const star={...asteroid([{kind:'aurora',count:1}]),archetype:'star'};
+ assert.throws(()=>validateFactorySpec(star,'estrella'));
+ assert.doesNotThrow(()=>validateFactorySpec({...star,features:[]},'estrella'));
+});

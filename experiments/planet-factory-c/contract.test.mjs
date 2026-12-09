@@ -42,7 +42,9 @@ test('approved planetary honeycomb scope requires both the new geometry and requ
  assert.throws(()=>spec({...world,features:world.features.filter(f=>f.kind!=='honeycomb')},proposal),/approved scope capability missing/i);
  assert.throws(()=>spec({...world,features:world.features.filter(f=>f.kind!=='moon')},proposal),/approved scope capability missing/i);
  const star=fallbackWorldSpec({issue_number:156,type:'estrella',name:'hachiLacajaambar',description});
- assert.throws(()=>spec(star,{...proposal,type:'estrella'}),/Invalid approved planetary feature scope/i);
+ // Stars render no catalogued features: the factory gate rejects the fallback aurora before the scope check.
+ assert.throws(()=>spec(star,{...proposal,type:'estrella'}),/factor/i);
+ assert.throws(()=>spec({...star,features:[]},{...proposal,type:'estrella'}),/Invalid approved planetary feature scope/i);
 });
 test('review must approve exact hash and contain no findings',()=>{
  const h=hash('candidate');

@@ -1,4 +1,5 @@
 // Procedural Three.js renderer: closed WorldSpec catalog, no user-provided code or URLs.
+import {RENDERED_FEATURES} from './spec.mjs';
 const pi=Math.PI;
 function vecOnSphere(THREE,r,theta,phi){return new THREE.Vector3(Math.sin(theta)*Math.cos(phi),Math.cos(theta),Math.sin(theta)*Math.sin(phi)).multiplyScalar(r)}
 function rand(seed,n){let x=(seed^(n*0x9e3779b9))>>>0;x=Math.imul(x^(x>>>16),0x7feb352d);x=Math.imul(x^(x>>>15),0x846ca68b);return ((x^(x>>>16))>>>0)/4294967296}
@@ -13,6 +14,13 @@ export function buildWorld(THREE,obj,spec,mission=null,quality='high'){
  const secondary=new THREE.Color(spec.palette.secondary),emissive=new THREE.Color(spec.palette.emissive);
  const metal=(archetype==='station')?.65:.12;
  const std=(color,opts={})=>new THREE.MeshStandardMaterial({color,roughness:.64,metalness:metal,...opts});
+ let surfaceMesh=null;
+ // Radius of the visible surface along a unit normal: the deformed asteroid is not a sphere of radius `size`.
+ function surfaceRadius(normal){
+  if(!surfaceMesh)return size;
+  const outside=size*2,hit=new THREE.Raycaster(normal.clone().multiplyScalar(outside),normal.clone().negate()).intersectObject(surfaceMesh,false)[0];
+  return hit?outside-hit.distance:size;
+ }
  function add(geometry,material,parent=group,interactive=false){
   const mesh=new THREE.Mesh(geometry,material);parent.add(mesh);if(interactive)clickables.push(mesh);return mesh;
  }
@@ -27,7 +35,7 @@ export function buildWorld(THREE,obj,spec,mission=null,quality='high'){
  function pillarSurface(kind,index,total,feature={}){
   const theta=.62+rand(seed,index+11)*1.7,phi=2*pi*(index/Math.max(total,1)+rand(seed,index+31)*.1);
   const normal=vecOnSphere(THREE,1,theta,phi).normalize();
-  const base=new THREE.Group();base.position.copy(normal.clone().multiplyScalar(size*1.025));
+  const base=new THREE.Group();base.position.copy(normal.clone().multiplyScalar(surfaceRadius(normal)+size*.025));
   base.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),normal);
   group.add(base);
   if(kind==='volcano'){
@@ -55,7 +63,7 @@ export function buildWorld(THREE,obj,spec,mission=null,quality='high'){
  function craterSurface(index,total){
   const normal=vecOnSphere(THREE,1,.25+rand(seed,index+260)*2.65,rand(seed,index+290)*2*pi).normalize();
   const crater=add(sphere(size*(.045+rand(seed,index+320)*.025),12,8),std('#5B657D',{roughness:1}));
-  crater.position.copy(normal.multiplyScalar(size*1.004));
+  crater.position.copy(normal.clone().multiplyScalar(surfaceRadius(normal)*1.004));
   crater.userData.poi={kind:'craters',index:index%Math.max(total,1)};
  }
  function honeycombSurface(){
@@ -164,7 +172,7 @@ export function buildWorld(THREE,obj,spec,mission=null,quality='high'){
   const geom=new THREE.IcosahedronGeometry(size,1),p=geom.attributes.position;
   for(let i=0;i<p.count;i++){const n=1+(rand(seed,i%15+4)-.5)*.31;p.setXYZ(i,p.getX(i)*n,p.getY(i)*n,p.getZ(i)*n)}
   geom.computeVertexNormals();
-  add(geom,std(primary,{flatShading:true,roughness:1}),group,true);
+  surfaceMesh=add(geom,std(primary,{flatShading:true,roughness:1}),group,true);
  }else{
   const g=sphere(size,32,24).toNonIndexed();
   const positions=g.getAttribute('position'),colors=[];
@@ -182,8 +190,9 @@ export function buildWorld(THREE,obj,spec,mission=null,quality='high'){
   add(g,std('#FFFFFF',{vertexColors:true,roughness:archetype==='moon'?.96:.74}),group,true);
   if(spec.atmosphere.intensity>.1)glow(size*1.09,spec.atmosphere.color,Math.min(.21,spec.atmosphere.intensity*.33));
  }
- if(['planet','terrestrial','ocean','volcanic','ice','moon'].includes(archetype)){
+ if(['planet','terrestrial','ocean','volcanic','ice','moon','asteroid'].includes(archetype)){
   for(const f of spec.features){
+   if(archetype==='asteroid'&&!RENDERED_FEATURES.asteroid.includes(f.kind))continue;
    const count=Math.min(f.count,4);
    if(['volcano','floating_city','dome','forest','crystal'].includes(f.kind)){for(let i=0;i<count;i++)pillarSurface(f.kind,i+f.kind.length*10,count,f)}
    else if(f.kind==='craters'){for(let i=0;i<count;i++)craterSurface(i,count)}
