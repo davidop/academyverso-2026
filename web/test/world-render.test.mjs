@@ -260,3 +260,31 @@ test('black holes without narrative features do not render those optional motifs
  assert.ok(!spec.features.some(f=>['information_streams','static_ecosystems','escaped_agent_trace'].includes(f.kind)));
  assert.ok(!effects.some(kind=>['information-stream','static-ecosystem','escaped-agent-fiction'].includes(kind)));
 });
+test('asteroid draws its catalogued crystals, ring and craters on the deformed surface and ignores other features',()=>{
+ const spec={schemaVersion:1,seed:201,archetype:'asteroid',scale:'large',palette:{primary:'#1A1A22',secondary:'#8561D7',emissive:'#B07CFF'},
+  features:[{kind:'crystal',count:3},{kind:'ring',count:1},{kind:'craters',count:2},{kind:'volcano',count:2}],atmosphere:{color:'#8561D7',intensity:.25},animation:'static'};
+ const {group,size}=buildWorld(THREE,object('asteroide','Asteroide gigante de roca negra con cristales violetas y un anillo',201),spec);
+ let rock=null;const crystals=[],rings=[],craters=[],cones=[];
+ group.traverse(mesh=>{
+  if(!mesh.isMesh)return;
+  if(mesh.geometry.type==='IcosahedronGeometry')rock=mesh;
+  if(mesh.geometry.type==='OctahedronGeometry')crystals.push(mesh);
+  if(mesh.geometry.type==='TorusGeometry')rings.push(mesh);
+  if(mesh.userData.poi?.kind==='craters')craters.push(mesh);
+  if(mesh.geometry.type==='ConeGeometry')cones.push(mesh);
+ });
+ assert.ok(rock,'asteroid rock mesh');
+ assert.equal(crystals.length,3);
+ assert.equal(rings.length,1);
+ assert.equal(craters.length,2);
+ assert.equal(cones.length,0,'volcano is not an asteroid capability');
+ // Each crystal base sits just above the deformed rock along its own normal, never floating or buried.
+ const raycaster=new THREE.Raycaster();
+ for(const crystal of crystals){
+  const base=crystal.parent.position,normal=base.clone().normalize();
+  raycaster.set(normal.clone().multiplyScalar(size*2),normal.clone().negate());
+  const surface=size*2-raycaster.intersectObject(rock,false)[0].distance;
+  assert.ok(Math.abs(base.length()-surface-size*.025)<1e-6,`crystal base ${base.length()} vs surface ${surface}`);
+ }
+ assert.ok(rings[0].geometry.parameters.radius>size*1.155,'ring clears the deformed rock');
+});

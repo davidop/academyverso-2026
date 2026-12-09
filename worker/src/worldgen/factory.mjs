@@ -1,4 +1,4 @@
-import {validateWorldSpec,numberHash} from '../../../web/worlds/spec.mjs';
+import {validateWorldSpec,numberHash,unrenderedFeatures} from '../../../web/worlds/spec.mjs';
 import {parseIssue,hasTriageMarker} from '../validation.mjs';
 export const FACTORY_MARKER='[academyverso-factory:ready:v1]';
 export const factoryEnabled=env=>String(env.PLANET_FACTORY_ENABLED||'false').toLowerCase()==='true';
@@ -14,6 +14,8 @@ export function validateFactorySpec(value,type){
  const archetype={estrella:'star',luna:'moon',estacion:'station',asteroide:'asteroid','agujero-negro':'black_hole'}[type];
  if(archetype?s.archetype!==archetype:type!=='planeta'||!['terrestrial','ocean','volcanic','ice'].includes(s.archetype))fail();
  if(new Set(s.features.map(f=>f.kind)).size!==s.features.length||s.features.reduce((n,f)=>n+f.count,0)>24)fail();
+ // A published feature must be visible: reject kinds the renderer ignores for this archetype.
+ if(unrenderedFeatures(s).length)fail();
  return s;
 }
 function onlyField(text,name){

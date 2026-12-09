@@ -3,6 +3,18 @@ export const TYPES=['planeta','estrella','luna','agujero-negro','estacion','aste
 export const FEATURES=['ocean','volcano','floating_city','moon','dome','ring','craters','satellite','aurora','forest','crystal','abandoned_planets','information_streams','static_ecosystems','escaped_agent_trace','honeycomb'];
 export const ARCHETYPES=['terrestrial','ocean','volcanic','ice','star','moon','station','asteroid','black_hole'];
 const SCALES=['small','standard','large'];
+// Features each archetype actually draws in web/worlds/builder.mjs. validateWorldSpec stays permissive for legacy
+// objects; new factory specs must stay inside this table so an accepted capability is never silently dropped.
+const PLANETARY_RENDERED=Object.freeze(['ocean','volcano','floating_city','moon','dome','ring','craters','satellite','aurora','forest','crystal','honeycomb']);
+export const RENDERED_FEATURES=Object.freeze({
+ terrestrial:PLANETARY_RENDERED,ocean:PLANETARY_RENDERED,volcanic:PLANETARY_RENDERED,ice:PLANETARY_RENDERED,
+ moon:Object.freeze(PLANETARY_RENDERED.filter(kind=>kind!=='honeycomb')),
+ asteroid:Object.freeze(['craters','crystal','ring']),
+ station:Object.freeze(['satellite']),
+ black_hole:Object.freeze(['ring','abandoned_planets','information_streams','static_ecosystems','escaped_agent_trace']),
+ star:Object.freeze([])
+});
+export const unrenderedFeatures=spec=>(spec?.features||[]).map(f=>f?.kind).filter(kind=>!(RENDERED_FEATURES[spec?.archetype]||[]).includes(kind));
 const HEX=/^#[0-9a-fA-F]{6}$/;
 const GOLD='#D4AF37';
 const plain=x=>String(x??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
