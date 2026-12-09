@@ -3,6 +3,7 @@ import {createHash} from 'node:crypto';
 import {validate} from '../../worker/src/validation.mjs';
 import {FEATURES,validateWorldSpec} from '../../web/worlds/spec.mjs';
 import {validateFactorySpec} from '../../worker/src/worldgen/factory.mjs';
+import {CATALOG_SCOPE_KIND,CATALOG_SCOPE_OUT_OF_SCOPE,isCatalogScopeCapabilities} from './replay.mjs';
 export const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 const fail=m=>{throw Error(m)};
 const exact=(v,keys)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
@@ -34,10 +35,11 @@ export function spec(v,proposal){
  const scope=proposal?.approved_scope,authorized=proposal?.deployment_replay?.approvedScope;
  if(scope){
   const authorizedKind=authorized?.kind||'static_visual_lore';
-  if(!['static_visual_lore','planetary_honeycomb'].includes(scope.kind)||!authorized||scope.kind!==authorizedKind||scope.approval_sha256!==authorized.fingerprint||scope.source_body_sha256!==proposal.deployment_replay.sourceBodySha256||
+  if(!['static_visual_lore','planetary_honeycomb',CATALOG_SCOPE_KIND].includes(scope.kind)||!authorized||scope.kind!==authorizedKind||scope.approval_sha256!==authorized.fingerprint||scope.source_body_sha256!==proposal.deployment_replay.sourceBodySha256||
    JSON.stringify(scope.capabilities)!==JSON.stringify(authorized.capabilities)||JSON.stringify(scope.out_of_scope)!==JSON.stringify(authorized.outOfScope)||
    !Array.isArray(scope.capabilities)||scope.capabilities.some(kind=>!FEATURES.includes(kind)))fail(scope.kind==='planetary_honeycomb'?'Invalid approved planetary feature scope':'Invalid approved static scope');
   if(scope.kind==='planetary_honeycomb'&&(proposal.type!=='planeta'||JSON.stringify(scope.capabilities)!==JSON.stringify(['honeycomb','moon'])))fail('Invalid approved planetary feature scope');
+  if(scope.kind===CATALOG_SCOPE_KIND&&(!isCatalogScopeCapabilities(scope.capabilities)||JSON.stringify(scope.out_of_scope)!==JSON.stringify(CATALOG_SCOPE_OUT_OF_SCOPE)))fail('Invalid approved catalog feature scope');
   const present=new Set(x.features.map(feature=>feature.kind));
   if(scope.capabilities.some(kind=>!present.has(kind)))fail('Approved scope capability missing from WorldSpec');
  }

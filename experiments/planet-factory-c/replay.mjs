@@ -1,4 +1,5 @@
 import {createHash} from 'node:crypto';
+import {FEATURES} from '../../web/worlds/spec.mjs';
 
 export const STAGE_LABELS=Object.freeze([
  'planet:admission','planet:design','planet:build','planet:review',
@@ -13,6 +14,18 @@ const SCOPE_PROFILES=Object.freeze([
  {kind:'static_visual_lore',capabilities:['information_streams','static_ecosystems','escaped_agent_trace'],outOfScope:['external_data','learning','dynamic_ecosystem_generation','instruction_execution','autonomy']},
  {kind:'planetary_honeycomb',capabilities:['honeycomb','moon'],outOfScope:['arbitrary_geometry','dynamic_geometry','executable_code','external_assets','placement_controls','shader_execution','user_supplied_geometry']}
 ]);
+// Generic profile for any WorldSpec feature kind merged later: approvals no longer need a code change per capability.
+// The narrative keys keep their dedicated profile and exclusions; capabilities must be unique and in sorted order.
+export const CATALOG_SCOPE_KIND='catalog_features';
+export const CATALOG_SCOPE_OUT_OF_SCOPE=Object.freeze(['arbitrary_geometry','dynamic_geometry','executable_code','external_assets','placement_controls','shader_execution','user_supplied_geometry']);
+const NARRATIVE_FEATURES=Object.freeze(['information_streams','static_ecosystems','escaped_agent_trace']);
+export function isCatalogScopeCapabilities(capabilities){
+ return Array.isArray(capabilities)&&capabilities.length>0&&capabilities.length<=12&&
+  capabilities.every((kind,index)=>typeof kind==='string'&&FEATURES.includes(kind)&&!NARRATIVE_FEATURES.includes(kind)&&(index===0||capabilities[index-1]<kind))&&
+  !SCOPE_PROFILES.some(profile=>profile.capabilities.join(',')===capabilities.join(','));
+}
+const scopeProfile=capabilities=>SCOPE_PROFILES.find(candidate=>candidate.capabilities.join(',')===capabilities.join(','))||
+ (isCatalogScopeCapabilities(capabilities)?{kind:CATALOG_SCOPE_KIND,capabilities,outOfScope:CATALOG_SCOPE_OUT_OF_SCOPE}:null);
 const isValidIssueNumber=n=>Number.isSafeInteger(n)&&n>0;
 const names=issue=>Array.isArray(issue?.labels)?issue.labels.map(label=>typeof label==='string'?label:label?.name).filter(name=>typeof name==='string'):[];
 export const sourceBodySha256=body=>{
@@ -51,14 +64,14 @@ function approvedScope(comments,featureIssue,sourceIssue,digest){
  if(lines.length!==7||lines[0]!==SCOPE_APPROVAL_MARKER||!lines[1].startsWith('feature-issue: ')||!lines[2].startsWith('source-issue: ')||!lines[3].startsWith('source-body-sha256: ')||!lines[4].startsWith('approved-capabilities: ')||!lines[5].startsWith('out-of-scope: ')||!lines[6].startsWith('projection-body-base64: '))throw Error('Scope approval format is not canonical');
  if(exactLine(body,'feature-issue')!==`#${featureIssue}`||exactLine(body,'source-issue')!==`#${sourceIssue}`||exactLine(body,'source-body-sha256')!==digest)throw Error('Scope approval is bound to another source or feature');
  const capabilities=exactLine(body,'approved-capabilities').split(',');
- const profile=SCOPE_PROFILES.find(candidate=>candidate.capabilities.join(',')===capabilities.join(','));
+ const profile=scopeProfile(capabilities);
  if(!profile)throw Error('Scope approval has unsupported capabilities');
  if(exactLine(body,'out-of-scope')!==profile.outOfScope.join(','))throw Error('Scope approval does not exclude unsupported behavior');
  const encoded=exactLine(body,'projection-body-base64');
  if(!/^[A-Za-z0-9_-]+$/.test(encoded))throw Error('Scope approval projection is malformed');
  const projectionBody=Buffer.from(encoded,'base64url').toString('utf8');
  if(Buffer.from(projectionBody,'utf8').toString('base64url')!==encoded||!projectionBody||projectionBody.length>4096)throw Error('Scope approval projection is invalid');
- return {...(profile.kind==='static_visual_lore'?{}:{kind:profile.kind}),projectionBody,capabilities,outOfScope:profile.outOfScope,fingerprint:sourceBodySha256(body),approvalCommentBody:body};
+ return {...(profile.kind==='static_visual_lore'?{}:{kind:profile.kind}),projectionBody,capabilities,outOfScope:[...profile.outOfScope],fingerprint:sourceBodySha256(body),approvalCommentBody:body};
 }
 export function hasFeatureSourceMarker(body){
  return typeof body==='string'&&(/^\[planet-feature-source:v1\]$/m.test(body)||/^\\\[planet-feature-source:v1\\\]$/m.test(body));
