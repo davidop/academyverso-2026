@@ -170,7 +170,14 @@ export function buildWorld(THREE,obj,spec,mission=null,quality='high'){
   const starLight=new THREE.PointLight(primary,400,75);group.add(starLight);
  }else if(archetype==='asteroid'){
   const geom=new THREE.IcosahedronGeometry(size,1),p=geom.attributes.position;
-  for(let i=0;i<p.count;i++){const n=1+(rand(seed,i%15+4)-.5)*.31;p.setXYZ(i,p.getX(i)*n,p.getY(i)*n,p.getZ(i)*n)}
+  // The icosahedron is non-indexed: faces carry their own copy of each corner. Deform per shared position, not per
+  // vertex index, so every copy of a corner moves together and the rock stays closed (no cracks or loose shards).
+  const corners=new Map();
+  for(let i=0;i<p.count;i++){
+   const key=[p.getX(i),p.getY(i),p.getZ(i)].map(v=>v.toFixed(4)).join(':');
+   if(!corners.has(key))corners.set(key,1+(rand(seed,corners.size+4)-.5)*.31);
+   const n=corners.get(key);p.setXYZ(i,p.getX(i)*n,p.getY(i)*n,p.getZ(i)*n);
+  }
   geom.computeVertexNormals();
   surfaceMesh=add(geom,std(primary,{flatShading:true,roughness:1}),group,true);
  }else{

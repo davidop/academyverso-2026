@@ -288,3 +288,22 @@ test('asteroid draws its catalogued crystals, ring and craters on the deformed s
  }
  assert.ok(rings[0].geometry.parameters.radius>size*1.155,'ring clears the deformed rock');
 });
+test('asteroid rock stays closed: every copy of a shared corner is deformed identically',()=>{
+ for(const seed of [1,201,2203907959]){
+  const spec={schemaVersion:1,seed,archetype:'asteroid',scale:'standard',palette:{primary:'#1A1A22',secondary:'#8561D7',emissive:'#B07CFF'},features:[],atmosphere:{color:'#8561D7',intensity:.25},animation:'static'};
+  const {group,size}=buildWorld(THREE,object('asteroide','Asteroide irregular',seed),spec);
+  let rock=null;group.traverse(mesh=>{if(mesh.isMesh&&mesh.geometry.type==='IcosahedronGeometry')rock=mesh});
+  const deformed=rock.geometry.getAttribute('position'),original=new THREE.IcosahedronGeometry(size,1).getAttribute('position');
+  const corners=new Map(),radii=new Set();
+  for(let i=0;i<original.count;i++){
+   const key=[original.getX(i),original.getY(i),original.getZ(i)].map(v=>v.toFixed(4)).join(':');
+   const point=[deformed.getX(i),deformed.getY(i),deformed.getZ(i)];
+   if(!corners.has(key))corners.set(key,point);
+   else assert.deepEqual(point,corners.get(key),`seed ${seed}: corner ${key} split between faces`);
+   radii.add(Math.hypot(...point).toFixed(3));
+  }
+  assert.equal(corners.size,42);
+  assert.ok(radii.size>20,'the rock is still irregular');
+  for(const radius of radii)assert.ok(radius>=size*.844&&radius<=size*1.156,`radius ${radius} within deformation bounds`);
+ }
+});
