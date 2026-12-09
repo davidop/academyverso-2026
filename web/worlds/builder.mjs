@@ -179,7 +179,16 @@ export function buildWorld(THREE,obj,spec,mission=null,quality='high'){
    const n=corners.get(key);p.setXYZ(i,p.getX(i)*n,p.getY(i)*n,p.getZ(i)*n);
   }
   geom.computeVertexNormals();
-  surfaceMesh=add(geom,std(primary,{flatShading:true,roughness:1}),group,true);
+  // A near-black rock disappears against the dark galaxy, mostly on its unlit side. Keep it black but, in proportion
+  // to how dark it is, lift it slightly and trace its sharp facet edges in the secondary colour, so the silhouette and
+  // the facets read on both sides. Light rocks (linear luminance >= .05) are unchanged.
+  const luminance=.2126*primary.r+.7152*primary.g+.0722*primary.b,darkness=Math.max(0,Math.min(1,(.05-luminance)/.05));
+  surfaceMesh=add(geom,std(primary,{flatShading:true,roughness:1,...(darkness>0?{emissive:secondary,emissiveIntensity:.05*darkness}:{})}),group,true);
+  if(darkness>0){
+   const edges=new THREE.LineSegments(new THREE.EdgesGeometry(geom,20),new THREE.LineBasicMaterial({color:secondary,transparent:true,opacity:.35+.4*darkness}));
+   // Sibling of the rock, not a child: clickables are raycast recursively and a line has no selectable object.
+   edges.scale.setScalar(1.002);edges.userData.worldEffect='dark-rock-edges';group.add(edges);
+  }
  }else{
   const g=sphere(size,32,24).toNonIndexed();
   const positions=g.getAttribute('position'),colors=[];

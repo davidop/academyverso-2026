@@ -307,3 +307,22 @@ test('asteroid rock stays closed: every copy of a shared corner is deformed iden
   for(const radius of radii)assert.ok(radius>=size*.844&&radius<=size*1.156,`radius ${radius} within deformation bounds`);
  }
 });
+test('dark asteroid rock gets facet edges and a faint lift; light rock is unchanged; edges are never clickable',()=>{
+ const asteroid=primary=>({schemaVersion:1,seed:201,archetype:'asteroid',scale:'large',palette:{primary,secondary:'#9AA0B4',emissive:'#B07CFF'},features:[],atmosphere:{color:'#9AA0B4',intensity:0},animation:'static'});
+ const inspect=primary=>{
+  const built=buildWorld(THREE,object('asteroide','Asteroide',201),asteroid(primary));
+  let rock=null;const edges=[];
+  built.group.traverse(x=>{if(x.isMesh&&x.geometry.type==='IcosahedronGeometry')rock=x;if(x.isLineSegments&&x.userData.worldEffect==='dark-rock-edges')edges.push(x)});
+  return {...built,rock,edges};
+ };
+ const dark=inspect('#1B1B22');
+ assert.equal(dark.edges.length,1);
+ assert.equal(dark.edges[0].parent,dark.group,'edges are a sibling of the rock, outside recursive click raycasts');
+ assert.ok(!dark.clickables.some(target=>target===dark.edges[0]||target.children.includes(dark.edges[0])));
+ assert.ok(dark.edges[0].geometry.getAttribute('position').count>0);
+ assert.ok(dark.rock.material.emissiveIntensity>0&&dark.rock.material.emissiveIntensity<=.05);
+ assert.equal(dark.rock.material.emissive.getHexString(),'9aa0b4');
+ const light=inspect('#B7A48C');
+ assert.equal(light.edges.length,0);
+ assert.equal(light.rock.material.emissive.getHex(),0);
+});
