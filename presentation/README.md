@@ -26,6 +26,7 @@ Requiere Node.js 22.12+ y npm.
 
 - Desde `presentation/`, `npm run dev:demo` abre el deck local y `npm run build:demo` genera `dist-demo/`.
 - Tras fusionar y desplegar GitHub Pages: [modo demo](https://davidop.github.io/academyverso-2026/presentation-demo/). La presentación original conserva `/presentation/`.
+- **[Guion completo de grabación: storytelling y speech a dos voces](speech-demo.md)**. Incluye la locución propuesta de cada escena, transiciones, acciones en pantalla, ampliaciones técnicas, mapa mental y checklist de ensayo.
 - Las notas incluyen locución, reparto propuesto entre David y Sergio, enlaces a evidencias, tiempos y alternativas si falla la aplicación. La duración incluye las salidas a GitHub y al universo; no se espera a agentes en directo.
 
 | Tiempo | Bloque | Evidencia o acción |
