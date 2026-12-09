@@ -10,6 +10,7 @@ import {disposeGroup} from './worlds/dispose.mjs';
 import {listPois,cameraPoseForPoi} from './worlds/poi.mjs';
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 import { issueDraftUrl } from './issue-prefill.mjs';
+import {describeCount,pastedOverflow,trimmedNotice} from './char-count.mjs';
 import {TERRAFORMING_MISSIONS,terraformMissionFor,terraformCounts,terraformProposal,terraformGitHubUrl} from './terraforming.mjs';
 import {numberHash,orderWorlds,worldPosition,homeCameraPose,cameraPoseForWorld,flightPose,zoomDistance,fitHomeDistance,HOME_ORBIT} from './travel.mjs';
 
@@ -549,6 +550,28 @@ $('close-detail').onclick=()=>$('detail-dialog').close();$('open-form').onclick=
 for(const mission of TERRAFORMING_MISSIONS){
   $(mission.id+'-github').href=terraformGitHubUrl(mission.id,REPO);
 }
+// Description counter: visible text on every change; the screen-reader live region only speaks near or at the
+// limit, after a pause in typing, and at once when a paste was cut by maxlength.
+const descriptionField=$('create-form').elements.namedItem('description');
+let descriptionAnnounce=null,descriptionTrimmed=0;
+function updateDescriptionCount(){
+ const max=Number(descriptionField.maxLength)||280,count=describeCount(descriptionField.value.length,max);
+ const text=count.text+trimmedNotice(descriptionTrimmed);
+ const visible=$('description-count');visible.textContent=text;visible.dataset.state=count.state;
+ clearTimeout(descriptionAnnounce);
+ const live=$('description-count-live');
+ if(count.state==='ok'&&!descriptionTrimmed){live.textContent='';return}
+ const speak=()=>{live.textContent=text};
+ if(descriptionTrimmed)speak();else descriptionAnnounce=setTimeout(speak,900);
+}
+descriptionField.addEventListener('paste',e=>{
+ const pasted=e.clipboardData?.getData('text')??'';
+ const selected=Math.max(0,(descriptionField.selectionEnd??0)-(descriptionField.selectionStart??0));
+ descriptionTrimmed=pastedOverflow(descriptionField.value.length,selected,pasted.length,Number(descriptionField.maxLength)||280);
+});
+descriptionField.addEventListener('input',()=>{updateDescriptionCount();descriptionTrimmed=0});
+$('create-form').addEventListener('reset',()=>setTimeout(()=>{descriptionTrimmed=0;updateDescriptionCount()},0));
+updateDescriptionCount();
 document.querySelectorAll('[data-mission]').forEach(button=>button.addEventListener('click',()=>{
   const missionId=button.dataset.mission;
   const mission=TERRAFORMING_MISSIONS.find(m=>m.id===missionId);
@@ -558,6 +581,7 @@ document.querySelectorAll('[data-mission]').forEach(button=>button.addEventListe
   form.elements.namedItem('type').value=draft.type;
   form.elements.namedItem('name').value=draft.name;
   form.elements.namedItem('description').value=draft.description;
+  updateDescriptionCount();
   $('form-status').textContent='';
   $('mission-feedback').textContent='Misión '+mission.label+' preparada. Añade tu alias y modifica el nombre y los detalles si quieres; conserva el marcador [GTA:...] al principio para que cuente como creación de esta misión.';
   $('create-dialog').showModal();
@@ -576,7 +600,7 @@ function draftIssue(status,body,message,redirect=false){
 function updateCreateUI(){
  $('open-form').textContent=createEnabled?'Crear objeto cósmico':'Preparar propuesta para GitHub';
  $('submit-object').textContent=createEnabled?'Lanzar al universo 🚀':'Continuar en GitHub ↗';
- const hint=$('create-form').querySelector('.micro');
+ const hint=$('create-hint');
  if(hint)hint.textContent=createEnabled
    ? 'Tu creación se registrará como GitHub Issue pública y aparecerá en el universo cuando la apruebe el agente de curaduría. Evita datos personales.'
    : 'El universo ya consulta Cloudflare D1, pero crear Issues desde la web requiere activar GITHUB_TOKEN. Puedes continuar en GitHub con los campos precargados.';
