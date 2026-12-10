@@ -68,8 +68,10 @@ else{
  viewport.setAttribute('aria-label','Vista 3D no disponible en este dispositivo');
  $('fallback-text').textContent='Tu dispositivo o navegador no puede mostrar la galaxia 3D. Puedes seguir creando tu mundo y ver todas las creaciones más abajo.';
 }
-scene.add(new THREE.AmbientLight(0x859aff,2));
-const light=new THREE.PointLight(0x9cfff7,13000,800);light.position.set(-40,30,80);scene.add(light);
+// Cool grey-blue fill keeps the night-sky mood; a warm-white key light keeps each world's palette true. A cyan key
+// light removed most of the red, so gold and amber worlds rendered olive green.
+scene.add(new THREE.AmbientLight(0xb3bde6,1.8));
+const light=new THREE.PointLight(0xfff4e6,13000,800);light.position.set(-40,30,80);scene.add(light);
 const center=new THREE.Mesh(new THREE.SphereGeometry(14,32,24),new THREE.MeshStandardMaterial({color:0x71d8d5,emissive:0x3c7e95,emissiveIntensity:.5,roughness:.7}));scene.add(center);
 const centerHalo=new THREE.Mesh(new THREE.TorusGeometry(21,0.32,8,90),new THREE.MeshBasicMaterial({color:0xbac3ff,transparent:true,opacity:.55}));centerHalo.rotation.x=Math.PI/2.8;scene.add(centerHalo);
 const starsGeo=new THREE.BufferGeometry();const points=[];for(let i=0;i<1300;i++){points.push((Math.random()-.5)*800,(Math.random()-.5)*550,(Math.random()-.5)*900)}starsGeo.setAttribute('position',new THREE.Float32BufferAttribute(points,3));scene.add(new THREE.Points(starsGeo,new THREE.PointsMaterial({color:0xd9e8ff,size:1.25,sizeAttenuation:true,transparent:true,opacity:.75})));

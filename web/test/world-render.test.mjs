@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import {readFileSync} from 'node:fs';
 import {buildWorld} from '../worlds/builder.mjs';
 import {fallbackWorldSpec,resolvedWorldSpec} from '../worlds/spec.mjs';
 import {advanceWorldMotion} from '../worlds/animation.mjs';
@@ -325,4 +326,54 @@ test('dark asteroid rock gets facet edges and a faint lift; light rock is unchan
  const light=inspect('#B7A48C');
  assert.equal(light.edges.length,0);
  assert.equal(light.rock.material.emissive.getHex(),0);
+});
+
+test('craters lie flat on the surface as a dark floor with a lighter rim, spread around the body near the equator',()=>{
+ const aurum={schemaVersion:1,seed:2388186082,archetype:'asteroid',scale:'standard',palette:{primary:'#D4AF37',secondary:'#F2D675',emissive:'#50C878'},
+  features:[{kind:'craters',count:3},{kind:'crystal',count:3}],atmosphere:{color:'#50C878',intensity:.25},animation:'static'};
+ const planet=fallbackWorldSpec(object('planeta','A giant rocky planet with four impact craters',134));
+ for(const [label,o,spec] of [['asteroid',object('asteroide','Aurum',210),aurum],['planet',object('planeta','A giant rocky planet with four impact craters',134),planet]]){
+  const {group,size}=buildWorld(THREE,o,spec);
+  group.updateMatrixWorld(true);
+  let rock=null;const craters=[];
+  group.traverse(mesh=>{
+   if(mesh.isMesh&&mesh.geometry.type==='IcosahedronGeometry')rock=mesh;
+   if(mesh.isMesh&&mesh.userData.poi?.kind==='craters')craters.push(mesh);
+  });
+  assert.equal(craters.length,spec.features.find(f=>f.kind==='craters').count,label);
+  const azimuths=[];
+  for(const crater of craters){
+   assert.equal(crater.geometry.type,'CircleGeometry',label);
+   const rims=crater.children.filter(child=>child.isMesh&&child.geometry.type==='RingGeometry');
+   assert.equal(rims.length,1,`${label} crater rim`);
+   assert.ok(!rims[0].userData.poi,'only the floor is the point of interest');
+   // The rim is lighter than the floor, so the crater reads against the rock in any light.
+   const luminance=c=>.2126*c.r+.7152*c.g+.0722*c.b;
+   assert.ok(luminance(rims[0].material.color)>luminance(crater.material.color)*2,`${label} rim contrast`);
+   const centre=crater.getWorldPosition(new THREE.Vector3()),facing=new THREE.Vector3(0,0,1).applyQuaternion(crater.quaternion);
+   assert.ok(facing.dot(centre.clone().normalize())>.7,`${label} crater faces outwards`);
+   const polar=Math.acos(centre.y/centre.length());
+   assert.ok(polar>.55&&polar<2.1,`${label} crater near the equator, polar angle ${polar}`);
+   azimuths.push(Math.atan2(centre.z,centre.x));
+   if(rock){
+    // On the deformed rock the floor sits just above the facet it lies on, and nothing of the rock covers it.
+    const ray=new THREE.Raycaster(centre.clone().addScaledVector(facing,size*2),facing.clone().negate());
+    const below=ray.intersectObject(rock,false)[0];
+    assert.ok(below&&Math.abs(below.distance-size*2-size*.004)<1e-3,`${label} floor lift ${below?.distance-size*2}`);
+    assert.equal(new THREE.Raycaster(centre.clone().addScaledVector(facing,1e-3),facing).intersectObject(rock,false).length,0,`${label} crater not buried`);
+   }
+  }
+  // Evenly spread: no two craters share a side of the body.
+  const sorted=azimuths.sort((a,b)=>a-b),gaps=sorted.map((a,i)=>((sorted[(i+1)%sorted.length]-a)+2*Math.PI)%(2*Math.PI)||2*Math.PI);
+  assert.ok(Math.min(...gaps)>2*Math.PI/craters.length*.45,`${label} craters spread, smallest gap ${Math.min(...gaps)}`);
+ }
+});
+
+test('the scene key light keeps warm palettes warm',()=>{
+ // A cyan key light removed most of the red: gold and amber worlds rendered olive green.
+ const app=readFileSync(new URL('../app.js',import.meta.url),'utf8');
+ const key=app.match(/new THREE\.PointLight\(0x([0-9a-f]{6}),13000,800\)/i);
+ assert.ok(key,'scene key light');
+ const c=new THREE.Color('#'+key[1]);
+ assert.ok(c.r>=c.g&&c.r>=c.b,`key light #${key[1]} must not cut red`);
 });

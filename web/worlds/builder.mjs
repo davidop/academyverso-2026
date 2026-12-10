@@ -15,12 +15,14 @@ export function buildWorld(THREE,obj,spec,mission=null,quality='high'){
  const metal=(archetype==='station')?.65:.12;
  const std=(color,opts={})=>new THREE.MeshStandardMaterial({color,roughness:.64,metalness:metal,...opts});
  let surfaceMesh=null;
- // Radius of the visible surface along a unit normal: the deformed asteroid is not a sphere of radius `size`.
- function surfaceRadius(normal){
-  if(!surfaceMesh)return size;
+ // Visible surface along a unit normal: its radius and the direction it faces there. The deformed asteroid is not a
+ // sphere of radius `size`, and its flat facets tilt away from the radial direction.
+ function surfaceHit(normal){
+  if(!surfaceMesh)return {radius:size,facing:normal.clone()};
   const outside=size*2,hit=new THREE.Raycaster(normal.clone().multiplyScalar(outside),normal.clone().negate()).intersectObject(surfaceMesh,false)[0];
-  return hit?outside-hit.distance:size;
+  return hit?{radius:outside-hit.distance,facing:hit.face.normal.clone().normalize()}:{radius:size,facing:normal.clone()};
  }
+ function surfaceRadius(normal){return surfaceHit(normal).radius}
  function add(geometry,material,parent=group,interactive=false){
   const mesh=new THREE.Mesh(geometry,material);parent.add(mesh);if(interactive)clickables.push(mesh);return mesh;
  }
@@ -60,10 +62,21 @@ export function buildWorld(THREE,obj,spec,mission=null,quality='high'){
    crystal.position.y=.42;crystal.scale.y=1.8;crystal.rotation.y=rand(seed,index+151)*pi;
   }
  }
+ // A crater is a dark floor with a lighter rim, laid flat on the surface, so it reads from any side and in any light.
+ // A small sphere centred on the surface showed only as a bump that was hard to see.
  function craterSurface(index,total){
-  const normal=vecOnSphere(THREE,1,.25+rand(seed,index+260)*2.65,rand(seed,index+290)*2*pi).normalize();
-  const crater=add(sphere(size*(.045+rand(seed,index+320)*.025),12,8),std('#5B657D',{roughness:1}));
-  crater.position.copy(normal.clone().multiplyScalar(surfaceRadius(normal)*1.004));
+  // Spread evenly around the body, half a step from pillar features such as crystals, and near the equator: a crater
+  // anywhere from pole to pole often landed underneath, out of the usual view from above.
+  const theta=.7+rand(seed,index+260)*1.25,phi=2*pi*((index+.5)/Math.max(total,1))+(rand(seed,index+290)-.5)*.8;
+  const normal=vecOnSphere(THREE,1,theta,phi).normalize();
+  const {radius,facing}=surfaceHit(normal),r=size*(.1+rand(seed,index+320)*.05),outer=r*1.22;
+  // Clear the curve of a sphere under the rim's outer edge; a flat asteroid facet needs only a hair of lift.
+  const lift=(surfaceMesh?0:outer*outer/(2*size))+size*.004;
+  const crater=add(new THREE.CircleGeometry(r,20),std(primary.clone().multiplyScalar(.35),{roughness:1}));
+  crater.position.copy(normal.clone().multiplyScalar(radius)).addScaledVector(facing,lift);
+  crater.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),facing);
+  const rim=add(new THREE.RingGeometry(r*.92,outer,20),std(primary.clone().lerp(new THREE.Color('#FFFFFF'),.35),{roughness:.9}),crater);
+  rim.position.z=size*.002;
   crater.userData.poi={kind:'craters',index:index%Math.max(total,1)};
  }
  function honeycombSurface(){
