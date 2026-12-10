@@ -1,0 +1,32 @@
+name: Projections native snapshot pilot
+on:
+  pull_request:
+    paths:
+      - '.github/projections/**'
+      - '.github/workflows/planet-feature-projections-review.yml'
+      - '.github/workflows/projections-native-preview.yml'
+permissions:
+  contents: read
+jobs:
+  preview:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: githubnext/projections@b51f670997b375db50d1e1253d02aa03e5f72b9f
+        with:
+          version: v0.4.0
+          trust: false
+          comment: true
+          snapshots: 'planet-factory-coordinator,ci-workflows,agentic-workflows'
+          snapshots-branch: projections-snapshots
+          artifact-name: projections-native-pilot
+          retention-days: 30
+          fail-on-error: true
+          enforce: false
