@@ -138,6 +138,26 @@ jobs:
             echo '**Skipped (bootstrap):** the trusted helper is not on the event base yet, so this PR cannot self-review. The advisory review activates for later agent-proposed PRs once this change lands.'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Render changed comparisons (advisory)
+        if: hashFiles('projections-review-receipt.json') != ''
+        run: |
+          set -uo pipefail
+          mkdir -p projections-visuals
+          shopt -s nullglob
+          for file in projections-compare/*.json; do
+            id="$(basename "$file" .json)"
+            # Only saved comparison documents with structural changes. Never enable trust.
+            if jq -e '.format == "projections.comparison" and (.comparison.changes | any(.status != "unchanged"))' "$file" >/dev/null 2>&1; then
+              for theme in light dark; do
+                ./gh-projections show --from "$file" --theme "$theme" --png "projections-visuals/$id.$theme.png" \
+                  || echo "::warning::Could not render $id ($theme)"
+              done
+              ./gh-projections show --from "$file" --html "projections-visuals/$id.html" \
+                || echo "::warning::Could not export $id HTML"
+            fi
+          done
+          echo 'Native visual comparisons are available in the review artifact when rendered.' >> "$GITHUB_STEP_SUMMARY"
+
       - name: Record the receipt digest
         if: hashFiles('projections-review-receipt.json') != ''
         run: |
@@ -154,5 +174,6 @@ jobs:
             projections-review-receipt.json
             receipt-digest.txt
             projections-compare/
+            projections-visuals/
           if-no-files-found: error
           retention-days: 30
