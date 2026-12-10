@@ -1,0 +1,8 @@
+{
+  "extractor": "github-actions-jobs",
+  "id": "planet-factory-coordinator",
+  "inputs": { "workflowPath": ".github/workflows/planet-factory-c.yml" },
+  "presentation": { "versionAttributes": ["ref", "uses", "container", "image", "action"] },
+  "renderer": "github-actions",
+  "title": "Planet Factory coordinator"
+}

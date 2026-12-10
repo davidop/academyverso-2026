@@ -1,0 +1,160 @@
+name: Planet Feature Projections review (advisory)
+
+# Independent, deterministic, advisory-only structural reviewer for agent-proposed
+# Planet Feature Factory PRs (issue #214), parallel to the Haiku review. It never
+# blocks merging, never comments on the PR, and never changes the risk gate.
+# Rollout, go/no-go criteria, limitations and rollback: docs/planet-feature-projections-review.md
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: read
+  id-token: none
+
+concurrency:
+  group: planet-feature-projections-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  projections-review:
+    if: >-
+      vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true' &&
+      github.event.pull_request.draft == false &&
+      contains(github.event.pull_request.labels.*.name, 'agent-proposed') &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout the pull request with full history
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Bind exact base and head SHAs
+        id: binding
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -uo pipefail
+          git fetch --no-tags origin "$BASE_SHA" "$HEAD_SHA" 2>/dev/null || true
+          binding_ok=true
+          for sha in "$BASE_SHA" "$HEAD_SHA"; do
+            if git cat-file -e "${sha}^{commit}" 2>/dev/null; then
+              echo "bound commit $sha"
+            else
+              echo "::warning::commit $sha is not present locally; the review stays incomplete"
+              binding_ok=false
+            fi
+          done
+          echo "binding-ok=$binding_ok" >> "$GITHUB_OUTPUT"
+
+      - name: Stage the trusted helper and projection definitions from the default branch
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          mkdir -p trusted
+          if git cat-file -e "origin/${DEFAULT_BRANCH}:experiments/planet-feature-factory/projections-review.mjs" 2>/dev/null; then
+            git show "origin/${DEFAULT_BRANCH}:experiments/planet-feature-factory/projections-review.mjs" > trusted/projections-review.mjs
+          else
+            echo "::notice::trusted helper is not on ${DEFAULT_BRANCH} yet; a bootstrap PR cannot self-review"
+          fi
+          if git rev-parse -q --verify "origin/${DEFAULT_BRANCH}:.github/projections" >/dev/null 2>&1; then
+            git archive "origin/${DEFAULT_BRANCH}" .github/projections | tar -x -C trusted
+          else
+            echo "::notice::no trusted .github/projections directory on ${DEFAULT_BRANCH}"
+          fi
+
+      - name: Replace PR-owned definitions with the trusted ones
+        run: |
+          set -euo pipefail
+          if [ -d trusted/.github/projections ]; then
+            rm -rf .github/projections
+            mkdir -p .github/projections
+            cp trusted/.github/projections/*.json .github/projections/
+          fi
+
+      - name: Install the digest-pinned Projections CLI
+        env:
+          # githubnext/projections v0.4.0 is an immutable release; the digest below was
+          # taken from the release assets and must be updated together with the version.
+          PROJECTIONS_CLI_RELEASE: v0.4.0
+          PROJECTIONS_CLI_SHA256: 328d70361bf13367f77cb3648076d1244d6d60a5a9f15bf6b5e376d31247927b
+        run: |
+          set -euo pipefail
+          curl -sSfL -o gh-projections "https://github.com/githubnext/projections/releases/download/${PROJECTIONS_CLI_RELEASE}/gh-projections-linux-amd64"
+          echo "${PROJECTIONS_CLI_SHA256}  gh-projections" | sha256sum -c -
+          chmod +x gh-projections
+          ./gh-projections --version
+
+      - name: Compare every trusted projection between base and head
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -uo pipefail
+          mkdir -p projections-compare
+          shopt -s nullglob
+          for def in trusted/.github/projections/*.json; do
+            id="$(basename "$def" .json)"
+            # The four allowlisted extractors only read files; no trust or container flags.
+            # A failed extraction is recorded as an error placeholder so the receipt stays incomplete.
+            ./gh-projections compare "${BASE_SHA}..${HEAD_SHA}" -p "$id" --json --no-cache \
+              --output "projections-compare/${id}.json" \
+              || printf '{"error":"compare failed for %s"}\n' "$id" > "projections-compare/${id}.json"
+          done
+
+      - name: Build the advisory receipt and bounded summary
+        if: hashFiles('trusted/projections-review.mjs') != ''
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BINDING_OK: ${{ steps.binding.outputs.binding-ok }}
+        run: |
+          set -euo pipefail
+          node trusted/projections-review.mjs \
+            --repo "$GITHUB_REPOSITORY" \
+            --pr "$PR_NUMBER" \
+            --base-sha "$BASE_SHA" \
+            --head-sha "$HEAD_SHA" \
+            --binding-ok "$BINDING_OK" \
+            --cli-version "0.4.0" \
+            --run-id "$GITHUB_RUN_ID" \
+            --run-attempt "$GITHUB_RUN_ATTEMPT" \
+            --definitions-dir trusted/.github/projections \
+            --compare-dir projections-compare \
+            --receipt-out projections-review-receipt.json \
+            --summary-out "$GITHUB_STEP_SUMMARY"
+
+      - name: Note the bootstrap skip in the summary
+        if: hashFiles('trusted/projections-review.mjs') == ''
+        run: |
+          {
+            echo '## Planet Feature Projections review (advisory)'
+            echo ''
+            echo '**Skipped (bootstrap):** the trusted helper is not on the default branch yet, so this PR cannot self-review. The advisory review activates for later agent-proposed PRs once this change lands.'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Record the receipt digest
+        if: hashFiles('projections-review-receipt.json') != ''
+        run: |
+          digest="$(sha256sum projections-review-receipt.json | cut -d' ' -f1)"
+          echo "$digest  projections-review-receipt.json" > receipt-digest.txt
+          { echo ''; echo "Receipt SHA-256: \`$digest\`"; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the structured review artifact
+        if: hashFiles('projections-review-receipt.json') != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: planet-feature-projections-review
+          path: |
+            projections-review-receipt.json
+            receipt-digest.txt
+            projections-compare/
+          if-no-files-found: error
+          retention-days: 30
