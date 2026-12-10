@@ -15,9 +15,7 @@ El workflow `.github/workflows/planet-feature-projections-review.yml` se ejecuta
 
 1. Descarga el CLI `gh-projections` **v0.4.0** (release inmutable) y verifica su
    digest SHA-256 hardcoded antes de ejecutarlo.
-2. Sustituye las definiciones de proyección del PR por las **confiadas** de la
-   rama por defecto (`.github/projections/*.json`), para que un PR no pueda
-   alterar el revisor que se le aplica.
+2. Hace checkout del SHA exacto de la base (solo PRs contra la rama por defecto) y extrae helper y definiciones de ese commit. El head se consulta como datos Git, nunca como directorio de trabajo del revisor.
 3. Ejecuta `projections compare BASE..HEAD` por proyección contra SHAs exactos
    del evento (`base.sha` / `head.sha`), sin caché y sin `--trust`.
 4. El helper puro `experiments/planet-feature-factory/projections-review.mjs`
@@ -33,7 +31,7 @@ mantenedores.
 ## Por qué `compare` y no `pr`
 
 El subcomando `projections pr` necesita GitHub auth y resuelve refs por API;
-`compare` con SHAs explícitos da **binding exacto**: si el SHA del evento ya no
+`compare` con SHAs explícitos da **binding exacto de revisiones** (no demuestra que la PR siga en ese head al finalizar): si el SHA del evento ya no
 existe localmente (force-push, rama borrada), el receipt queda `incomplete`
 fail-closed en vez de comparar revisiones equivocadas.
 
@@ -97,3 +95,8 @@ gh-projections compare HEAD~1..HEAD -p repository-map --json --no-cache
 # Tests de contrato del revisor
 node --test experiments/planet-feature-factory/projections-review.test.mjs
 ```
+## Ampliación del piloto (#214, 10/12/2026)
+
+A raíz del [análisis práctico de Sulat](https://news.sulat.com/2026/12/10/github-next-projections/), mantener `compare` como ruta primaria hasta contrastar el comportamiento de `pr` con los mismos commits. El evento `labeled` cubre PRs que reciben agent-proposed después de estar listas; otras etiquetas no activan el revisor. El checkout del evento base evita que paths/symlinks del head sustituyan el helper, binario o artifacts de revisión. La revisión sigue siendo advisory; no publicar SARIF ni añadir permisos de escritura antes del piloto.
+
+Siguiente evidencia: comparar un cambio estructural positivo, uno sin cambios para cada proyección y un caso de fallo; conservar SHA, versión, duración, tamaño, salida y cobertura. Evaluar reglas nativas con enforce y SARIF en artifacts, sin upload privilegiado. No inferir cobertura de runtime ni ahorro de tokens. La CI de la PR anterior estaba verde pero el workflow estructural aparecía skipped; no confundirlo con una ejecución end-to-end.
