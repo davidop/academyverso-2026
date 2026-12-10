@@ -55,6 +55,13 @@ Este material es una **parodia conceptual independiente**. No está afiliado a R
 
 ## 🛠️ Arquitectura
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/arquitectura-dark.png">
+  <img src="docs/arquitectura.png" alt="Diagrama de arquitectura de AcademyVerso. Flujo de un planeta: GitHub Mobile crea una GitHub Issue; GitHub Actions la envía al Cloudflare Worker (POST /ingest), que la guarda en Cloudflare D1; el Universo 3D en Three.js la recoge con GET /api/objects cada 5 segundos. El Worker también crea Issues desde el formulario web y pide WorldSpecV1 a Microsoft Foundry. El navegador abre el universo y la presentación Slidev lo incrusta. Copilot, Claude y Codex abren PR en borrador; GitHub Actions ejecuta CI y despliega GitHub Pages.">
+</picture>
+
+[Versión HTML del diagrama](docs/arquitectura.html) · El diagrama Mermaid de abajo describe el mismo flujo como texto.
+
 ```mermaid
 flowchart TD
     M[GitHub Mobile] --> I[GitHub Issues]
