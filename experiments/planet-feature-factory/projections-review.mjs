@@ -76,7 +76,10 @@ export function inspectComparison(filePath, projectionId) {
     return { ...base, digest, problems: [`comparison output is not valid JSON: ${error.message}`] };
   }
   // Reject spoofed or truncated artifacts: only genuine projections.comparison documents pass.
-  if (!doc || doc.format !== COMPARISON_FORMAT || !doc.comparison || !Array.isArray(doc.comparison.changes)) {
+  if (!doc || doc.format !== COMPARISON_FORMAT || doc.error || !doc.comparison || !Array.isArray(doc.comparison.changes) ||
+      !Array.isArray(doc.before?.extraction?.entities) || !Array.isArray(doc.before?.extraction?.relationships) ||
+      !Array.isArray(doc.after?.extraction?.entities) || !Array.isArray(doc.after?.extraction?.relationships) ||
+      doc.comparison.changes.some((change) => !change || typeof change.id !== 'string' || typeof change.status !== 'string')) {
     return { ...base, digest, problems: ['comparison output is not a projections.comparison document (spoofed or failed artifact rejected)'] };
   }
   const entities = doc.after?.extraction?.entities ?? [];
