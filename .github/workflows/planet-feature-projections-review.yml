@@ -6,7 +6,7 @@ name: Planet Feature Projections review (advisory)
 # Rollout, go/no-go criteria, limitations and rollback: docs/planet-feature-projections-review.md
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
 
 permissions:
   contents: read
@@ -23,13 +23,16 @@ jobs:
       vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true' &&
       github.event.pull_request.draft == false &&
       contains(github.event.pull_request.labels.*.name, 'agent-proposed') &&
-      github.event.pull_request.head.repo.full_name == github.repository
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.base.ref == github.event.repository.default_branch &&
+      (github.event.action != 'labeled' || github.event.label.name == 'agent-proposed')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: Checkout the pull request with full history
-        uses: actions/checkout@v7
+      - name: Checkout the trusted event base with full history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.base.sha }}
           persist-credentials: false
           fetch-depth: 0
 
@@ -52,33 +55,27 @@ jobs:
           done
           echo "binding-ok=$binding_ok" >> "$GITHUB_OUTPUT"
 
-      - name: Stage the trusted helper and projection definitions from the default branch
+      - name: Stage the trusted helper and definitions from the exact event base
         env:
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
-          mkdir -p trusted
-          if git cat-file -e "origin/${DEFAULT_BRANCH}:experiments/planet-feature-factory/projections-review.mjs" 2>/dev/null; then
-            git show "origin/${DEFAULT_BRANCH}:experiments/planet-feature-factory/projections-review.mjs" > trusted/projections-review.mjs
+          test "$(git rev-parse HEAD)" = "$BASE_SHA"
+          test ! -e trusted && test ! -L trusted
+          mkdir trusted
+          if git cat-file -e "${BASE_SHA}:experiments/planet-feature-factory/projections-review.mjs" 2>/dev/null; then
+            git show "${BASE_SHA}:experiments/planet-feature-factory/projections-review.mjs" > trusted/projections-review.mjs
           else
-            echo "::notice::trusted helper is not on ${DEFAULT_BRANCH} yet; a bootstrap PR cannot self-review"
+            echo "::notice::trusted helper not present on event base; bootstrap review unavailable"
           fi
-          if git rev-parse -q --verify "origin/${DEFAULT_BRANCH}:.github/projections" >/dev/null 2>&1; then
-            git archive "origin/${DEFAULT_BRANCH}" .github/projections | tar -x -C trusted
+          if git cat-file -e "${BASE_SHA}:.github/projections" 2>/dev/null; then
+            git archive "$BASE_SHA" .github/projections | tar -x -C trusted
           else
-            echo "::notice::no trusted .github/projections directory on ${DEFAULT_BRANCH}"
-          fi
-
-      - name: Replace PR-owned definitions with the trusted ones
-        run: |
-          set -euo pipefail
-          if [ -d trusted/.github/projections ]; then
-            rm -rf .github/projections
-            mkdir -p .github/projections
-            cp trusted/.github/projections/*.json .github/projections/
+            echo "::notice::no trusted .github/projections directory on event base"
           fi
 
       - name: Install the digest-pinned Projections CLI
+        if: hashFiles('trusted/projections-review.mjs') != ''
         env:
           # githubnext/projections v0.4.0 is an immutable release; the digest below was
           # taken from the release assets and must be updated together with the version.
@@ -92,6 +89,7 @@ jobs:
           ./gh-projections --version
 
       - name: Compare every trusted projection between base and head
+        if: hashFiles('trusted/projections-review.mjs') != '' && steps.binding.outputs.binding-ok == 'true'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -137,7 +135,7 @@ jobs:
           {
             echo '## Planet Feature Projections review (advisory)'
             echo ''
-            echo '**Skipped (bootstrap):** the trusted helper is not on the default branch yet, so this PR cannot self-review. The advisory review activates for later agent-proposed PRs once this change lands.'
+            echo '**Skipped (bootstrap):** the trusted helper is not on the event base yet, so this PR cannot self-review. The advisory review activates for later agent-proposed PRs once this change lands.'
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Record the receipt digest
