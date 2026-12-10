@@ -1,0 +1,7 @@
+{
+  "extractor": "repository-map",
+  "id": "repository-map",
+  "inputs": { "exclude": ["**/node_modules/**", "**/dist/**", "**/.venv/**"] },
+  "renderer": "file-packing",
+  "title": "Repository map"
+}

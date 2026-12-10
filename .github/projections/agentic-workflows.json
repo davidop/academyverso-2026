@@ -1,0 +1,6 @@
+{
+  "extractor": "github-agentic-workflows",
+  "id": "agentic-workflows",
+  "renderer": "agentic-workflows",
+  "title": "Agentic workflows"
+}
