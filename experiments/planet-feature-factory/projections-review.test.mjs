@@ -226,7 +226,7 @@ test('summary never reports clear when evidence is missing', () => {
 
 test('the workflow is a conventional read-only pull_request review, not gh-aw or pull_request_target', () => {
   assert.match(workflow, /^name: Planet Feature Projections review \(advisory\)/m);
-  assert.match(workflow, /on:\s*\n\s{2}pull_request:\s*\n\s{4}types: \[opened, synchronize, reopened, ready_for_review\]/);
+  assert.match(workflow, /on:\s*\n\s{2}pull_request:\s*\n\s{4}types: \[opened, synchronize, reopened, ready_for_review, labeled\]/);
   assert.doesNotMatch(workflow, /pull_request_target/);
   assert.doesNotMatch(workflow, /gh-aw|safe-outputs:|engines:/);
 });
@@ -258,12 +258,14 @@ test('the CLI is pinned to the immutable v0.4.0 release and verified by digest b
   assert.match(workflow, /\.\/gh-projections --version/);
 });
 
-test('only trusted default-branch definitions and helper run; PR-owned copies are discarded', () => {
-  assert.match(workflow, /git show "origin\/\$\{DEFAULT_BRANCH\}:experiments\/planet-feature-factory\/projections-review\.mjs" > trusted\/projections-review\.mjs/);
-  assert.match(workflow, /github\.event\.repository\.default_branch/);
-  assert.match(workflow, /git archive "origin\/\$\{DEFAULT_BRANCH\}" \.github\/projections \| tar -x -C trusted/);
-  assert.match(workflow, /rm -rf \.github\/projections/);
-  assert.match(workflow, /cp trusted\/\.github\/projections\/\*\.json \.github\/projections\//);
+test('the exact event base is checked out before staging trusted helper and definitions', () => {
+  assert.ok(workflow.includes('ref: ${{ github.event.pull_request.base.sha }}'));
+  assert.ok(workflow.includes('test "$(git rev-parse HEAD)" = "$BASE_SHA"'));
+  assert.ok(workflow.includes('test ! -e trusted && test ! -L trusted'));
+  assert.ok(workflow.includes('git show "${BASE_SHA}:experiments/planet-feature-factory/projections-review.mjs" > trusted/projections-review.mjs'));
+  assert.ok(workflow.includes('git archive "$BASE_SHA" .github/projections | tar -x -C trusted'));
+  assert.ok(workflow.includes('github.event.pull_request.base.ref == github.event.repository.default_branch'));
+  assert.ok(workflow.includes("github.event.action != 'labeled' || github.event.label.name == 'agent-proposed'"));
   assert.match(workflow, /node trusted\/projections-review\.mjs/);
   assert.doesNotMatch(workflow, /node experiments\/planet-feature-factory\/projections-review\.mjs/);
 });
@@ -304,4 +306,16 @@ test('the validator workflow runs the projections tests and watches the new file
   assert.match(validate, /projections-review\.test\.mjs/);
   assert.match(validate, /\.github\/workflows\/planet-feature-projections-review\.yml/);
   assert.match(validate, /\.github\/projections\/\*\*/);
+});
+test('malformed same-format comparison and embedded error cannot be clear', () => {
+  for (const comparison of [
+    { ...comparisonDoc(), error: 'extractor failed' },
+    { ...comparisonDoc(), before: {} },
+    { ...comparisonDoc(), after: { extraction: { entities: 'spoof', relationships: [] } } },
+    { ...comparisonDoc(), comparison: { changes: [null] } },
+  ]) {
+    const fixture = tempRepoFixture({ definitions: { 'repository-map': trustedDefinition }, comparison });
+    try { assert.equal(runFixtureCli(fixture).receipt.disposition, 'incomplete'); }
+    finally { rmSync(fixture.dir, { recursive: true, force: true }); }
+  }
 });
