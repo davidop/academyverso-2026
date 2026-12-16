@@ -22,7 +22,7 @@ fonts:
 
 <!--
 00:00–00:20 · David. «En la charla creamos un universo entre todos y delegamos trabajo en agentes desde el móvil. Aquí recuperamos la demo que no pudimos completar y enseñamos cómo el producto puede evolucionar cuando alguien pide algo que aún no existe».
-Pieza independiente para añadir al vídeo del evento. Duración objetivo: 9:20, incluyendo pantallas de GitHub y del universo; se puede recortar a 7 minutos omitiendo los detalles de revisión y el segundo caso retenido. Mostrar ejecuciones históricas como tales, no relanzar agentes, publicar objetos ni fusionar código durante la grabación. 
+Pieza independiente para añadir al vídeo del evento. Duración objetivo: 10:50, incluyendo pantallas de GitHub y del universo; se puede recortar a 7 minutos omitiendo los detalles de revisión y el segundo caso retenido. Mostrar ejecuciones históricas como tales, no relanzar agentes, publicar objetos ni fusionar código durante la grabación. 
 -->
 
 ---
@@ -227,7 +227,63 @@ layout: demo-space
 layout: demo-space
 ---
 
-<div class="kicker">10 / TRAZABILIDAD</div>
+<div class="kicker">10 / REVISIÓN ESTRUCTURAL</div>
+<h1 class="headline compact">¿Qué ha cambiado en el sistema?</h1>
+<p class="demo-intro" style="margin-top:12px">Projections v0.6.0 · replay histórico de la feature Panal (#193).</p>
+
+<div style="display:grid;grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);gap:24px;align-items:center;margin-top:18px">
+  <img src="https://raw.githubusercontent.com/davidop/academyverso-2026/fcd5fcd1f6021e76be61ef0bc7b3ed525416c900/pull/193/replay-49684576832/repository-map.dark.png" alt="Mapa real del repositorio con once cambios detectados por Projections" style="width:100%;height:315px;object-fit:contain;background:#101820;border:1px solid #536274;border-radius:8px" />
+  <div>
+    <h2 style="font-size:29px;margin:0 0 8px">11 cambios</h2>
+    <p style="font-size:20px;margin:0 0 12px">Mapa del repositorio.</p>
+    <p style="font-size:20px;margin:0 0 12px">0 en los otros tres modelos.</p>
+    <p style="font-size:19px;color:var(--av-cream);margin:0">Evidencia advisory, no aprobación. No sustituye tests ni code review.</p>
+  </div>
+</div>
+<div class="demo-links" style="margin-top:12px">
+  <a class="action-link" href="https://github.com/davidop/academyverso-2026/pull/220#issuecomment-7754768673">Ver imágenes en la PR</a>
+  <a href="https://github.com/davidop/academyverso-2026/actions/runs/49684576832">Evidencia CI</a>
+</div>
+
+<!--
+07:50–08:40 · Sergio. Abrir la conversación de #220: PNG real incrustado con variante clara y oscura, resultado histórico de #193, no un comentario original de esa PR. Mostrar 11 cambios del repository-map, cero en los otros tres modelos, y comparar con Files changed de #193. El productor y consumidor nativos v0.6.0 están diseñados para mostrar diferencias en futuras PRs elegibles; no afirmar ejecución en vivo salvo que se haya comprobado. El revisor exact-head es independiente; Haiku, Copilot, CI y risk gate no cambian. HTML descargable como opción; la pestaña PR Artifacts está en preview y el soporte nativo de Projections aún no está publicado. No relanzar agentes.
+-->
+
+---
+layout: demo-space
+---
+
+<div class="kicker">11 / VARIAS VISTAS, UN MISMO FLUJO</div>
+<h1 class="headline compact">No todas las PR cambian lo mismo</h1>
+<p class="demo-intro" style="margin-top:12px">Reproducciones de PRs reales con las mismas definiciones confiables.</p>
+
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px;margin-top:18px">
+  <section>
+    <h2 style="font-size:23px;margin:0 0 8px">Singularidad 404 · #184</h2>
+    <img src="https://raw.githubusercontent.com/davidop/academyverso-2026/65657d9c089b67d55388078569bb872ae7f6a9af/pull/184/replay-49691514987/world-capabilities.dark.png" alt="Grafo real de tres nuevas capacidades WorldSpec y sus relaciones" style="width:100%;height:230px;object-fit:contain;background:#101820;border:1px solid #536274;border-radius:8px" />
+    <p style="font-size:18px;margin:8px 0">3 capacidades declaradas nuevas · 6 cambios.</p>
+  </section>
+  <section>
+    <h2 style="font-size:23px;margin:0 0 8px">Gobernanza agéntica · #153</h2>
+    <img src="https://raw.githubusercontent.com/davidop/academyverso-2026/65657d9c089b67d55388078569bb872ae7f6a9af/pull/153/replay-49691514987/agentic-workflows.dark.png" alt="Comparación real de las capacidades declaradas de workflows agénticos" style="width:100%;height:230px;object-fit:contain;background:#101820;border:1px solid #536274;border-radius:8px" />
+    <p style="font-size:18px;margin:8px 0">2 cambios de agentic-workflows · 1 del coordinador.</p>
+  </section>
+</div>
+<div class="demo-links" style="margin-top:8px;gap:18px">
+  <a class="action-link" href="https://github.com/davidop/academyverso-2026/pull/222#issuecomment-7755688880">Galería en nuestra PR</a>
+  <a href="https://projections.githubnext.com/">Web de Projections</a>
+  <a href="https://github.com/githubnext/projections/blob/v0.6.0/docs/gallery.md">Otros renderers</a>
+</div>
+
+<!--
+08:40–09:20 · Sergio. Abrir la galería #222: cinco PNG inline, sin descarga. Comparar tres cambios de capacidad de #184 con uno de #193 y las vistas de permisos/alcance declarado y coordinador en #153. No decir que las capacidades se renderizan por aparecer en el grafo: la vista custom solo lee el literal FEATURES. Los tres replays pasaron tanto en 0.6.0 como en 0.7.0-rc.3, con recuentos iguales; no es prueba de compatibilidad completa ni de PR Artifacts. Los ejemplos de bases de datos, API, dependencias e infraestructura son de la galería upstream. Si hay poco tiempo, enseñar solo las dos miniaturas y los enlaces.
+-->
+
+---
+layout: demo-space
+---
+
+<div class="kicker">12 / TRAZABILIDAD</div>
 <h1 class="headline compact">No basta con que el PR esté verde</h1>
 <p class="demo-intro">La necesidad original debe volver al circuito de producto tras un despliegue comprobable.</p>
 
@@ -242,14 +298,14 @@ layout: demo-space
 </div>
 
 <!--
-07:50–08:30 · David. Mostrar el replay-key del panal: feature, merge, deploy, planet, hash de origen y scope. Explicar que el recibo completo permite rastrear qué versión y autorización se usaron. Evitar enseñar el payload base64 entero, secretos, notificaciones o datos de terceros. El estado complete acredita el circuito registrado, no prueba por sí solo que la escena esté visible en todos los dispositivos.
+09:20–10:00 · David. Mostrar el replay-key del panal: feature, merge, deploy, planet, hash de origen y scope. Explicar que el recibo completo permite rastrear qué versión y autorización se usaron. Evitar enseñar el payload base64 entero, secretos, notificaciones o datos de terceros. El estado complete acredita el circuito registrado, no prueba por sí solo que la escena esté visible en todos los dispositivos.
 -->
 
 ---
 layout: demo-space
 ---
 
-<div class="kicker">11 / CONCLUSIÓN</div>
+<div class="kicker">13 / CONCLUSIÓN</div>
 <h1 class="headline compact">De generar mundos a <span class="gradient">evolucionar software</span></h1>
 <p class="demo-intro">La misma petición puede ser contenido o revelar una nueva necesidad de producto.</p>
 
@@ -265,5 +321,5 @@ layout: demo-space
 </div>
 
 <!--
-08:30–09:20 · Ambos. «El móvil es la puerta de entrada; GitHub es el registro; la IA propone; los contratos y las personas ponen los límites». No es software que se modifica sin control: es una demostración de desarrollo guiado por necesidades reales y gobernado. Recapitular el panal completado, Singularidad acotada y los casos retenidos. Cerrar sobre el universo real o la diapositiva. Antes de grabar: comprobar links, dos mundos, objetos, estados de issues, navegador y audio; abrir pestañas ordenadas; ocultar credenciales y notificaciones. Rotular toda ejecución histórica, respaldo o simulación.
+10:00–10:50 · Ambos. «El móvil es la puerta de entrada; GitHub es el registro; la IA propone; los contratos y las personas ponen los límites». No es software que se modifica sin control: es una demostración de desarrollo guiado por necesidades reales y gobernado. Recapitular el panal completado, Singularidad acotada y los casos retenidos. Cerrar sobre el universo real o la diapositiva. Antes de grabar: comprobar links, dos mundos, objetos, estados de issues, navegador y audio; abrir pestañas ordenadas; ocultar credenciales y notificaciones. Rotular toda ejecución histórica, respaldo o simulación.
 -->
