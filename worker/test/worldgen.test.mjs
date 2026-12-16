@@ -125,6 +125,31 @@ test('honeycomb prompt specifies its fixed low density and secondary palette col
  assert.match(prompt,/honeycomb only on planetary archetypes.*fixed low-density/i);
  assert.match(prompt,/colored with palette\.secondary/i);
 });
+test('strict output admits only the paired static surface features on planets',async()=>{
+ const featureSchema=WORLD_SCHEMA.properties.features.items;
+ assert.ok(featureSchema.properties.kind.enum.includes('holographic-surface'));
+ assert.ok(featureSchema.properties.kind.enum.includes('translucent-surface'));
+ const paired={...base,features:[{kind:'holographic-surface',count:1},{kind:'translucent-surface',count:1}]};
+ const spec=await requestWorldSpec(env,'static holographic translucent surface',base,async()=>response(paired));
+ assert.deepEqual(spec.features,[
+  {kind:'holographic-surface',count:1,glow:null,finish:null},
+  {kind:'translucent-surface',count:1,glow:null,finish:null}
+ ]);
+ await assert.rejects(requestWorldSpec(env,'partial surface',base,async()=>response({...paired,features:paired.features.slice(0,1)})),/paired entry/i);
+ const moon=fallbackWorldSpec({type:'luna',issue_number:9,name:'Moon',description:'Lunar craters'});
+ await assert.rejects(requestWorldSpec(env,'surface on moon',moon,async()=>response({...moon,features:paired.features})),/planetary archetype/i);
+ await assert.rejects(requestWorldSpec(env,'custom surface density',base,async()=>response({...paired,features:paired.features.map(f=>({...f,density:30}))})),/Invalid feature/i);
+});
+test('strict planner prompt documents the fixed paired surface appearance and scope',async()=>{
+ let prompt='';
+ await requestWorldSpec(env,'holographic translucent planet',base,async(_url,options)=>{
+  prompt=JSON.parse(options.body).messages[0].content;
+  return response(base);
+ });
+ assert.match(prompt,/holographic-surface plus translucent-surface together only on terrestrial, ocean, volcanic, or ice/i);
+ assert.match(prompt,/Never return only one of this pair/i);
+ assert.match(prompt,/fixed renderer opacity/i);
+});
 test('strict output schema admits only bounded optional scale values',async()=>{
  assert.deepEqual(WORLD_SCHEMA.properties.scale.enum,['small','standard','large',null]);
  assert.ok(WORLD_SCHEMA.required.includes('scale'));

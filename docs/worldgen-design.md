@@ -8,6 +8,8 @@ La respuesta strict de Foundry requiere todas las propiedades declaradas: las pr
 
 `web/worlds/spec.mjs` implementa el contrato, la validación estricta y un fallback determinista para objetos de D1 sin especificación persistida. Para agujeros negros, `information_streams`, `static_ecosystems` y `escaped_agent_trace` son claves visuales cerradas (conteos de 1 a 4): curvas estáticas hacia el horizonte, pequeños hábitats orbitales con vegetación y arcos orbitales interrumpidos de ficción, respectivamente. Son motivos geométricos, no absorción/ingesta de datos, aprendizaje, creación de ecosistemas, escape, ejecución de instrucciones ni autonomía; el texto descriptivo no puede activar comportamiento. `abandoned_planets` sigue representando solo esferas apagadas. La factoría solo debe declarar listo un objeto cuando el contrato cubre todos sus requisitos visuales aceptados; paisajes oníricos, cascadas ascendentes y fauna/arquitectura fantástica no se infieren de los efectos visuales cercanos y permanecen sin soporte explícito.
 
+Para #197, `holographic-surface` y `translucent-surface` forman un par requerido, una entrada de cada una, permitido solo en arquetipos `terrestrial`, `ocean`, `volcanic` e `ice`. El renderer combina un patrón geométrico estático y determinista de líneas de latitud/longitud sobre toda la esfera con transparencia parcial fija del material base; el patrón se reduce con el nivel de calidad. No hay proyección animada, controles de densidad, shaders ni activos externos. Una especificación parcial o ubicada en otro arquetipo se rechaza para impedir el render parcial.
+
 Reglas:
 - Mantener Issues → Actions/HMAC → Worker/D1 → /api/objects → Three.js.
 - No ejecutar scripts, shaders o URLs proporcionados por IA.

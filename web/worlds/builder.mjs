@@ -13,6 +13,8 @@ export function buildWorld(THREE,obj,spec,mission=null,quality='high'){
  const primary=new THREE.Color(mission?(mission.id==='vice-nebula'?'#EE78B8':'#4EDFC4'):spec.palette.primary);
  const secondary=new THREE.Color(spec.palette.secondary),emissive=new THREE.Color(spec.palette.emissive);
  const metal=(archetype==='station')?.65:.12;
+ const surfaceKinds=spec.features.filter(f=>f.kind==='holographic-surface'||f.kind==='translucent-surface');
+ const completeSurface=['terrestrial','ocean','volcanic','ice'].includes(archetype)&&surfaceKinds.length===2&&surfaceKinds.some(f=>f.kind==='holographic-surface'&&f.count===1)&&surfaceKinds.some(f=>f.kind==='translucent-surface'&&f.count===1);
  const std=(color,opts={})=>new THREE.MeshStandardMaterial({color,roughness:.64,metalness:metal,...opts});
  let surfaceMesh=null;
  // Visible surface along a unit normal: its radius and the direction it faces there. The deformed asteroid is not a
@@ -120,6 +122,34 @@ export function buildWorld(THREE,obj,spec,mission=null,quality='high'){
   lines.userData.honeycombEdgeCount=edges.size;
   group.add(lines);
  }
+ function holographicSurface(){
+  const longitudeCount=quality==='low'?8:quality==='medium'?12:16;
+  const latitudeCount=quality==='low'?4:quality==='medium'?6:8;
+  const segments=quality==='low'?16:24,shell=size*1.012,positions=[];
+  const point=(theta,phi)=>{
+   const r=shell*Math.sin(theta);
+   return [r*Math.cos(phi),shell*Math.cos(theta),r*Math.sin(phi)];
+  };
+  const line=points=>{for(let i=1;i<points.length;i++)positions.push(...points[i-1],...points[i]);};
+  for(let longitude=0;longitude<longitudeCount;longitude++){
+   const phi=2*pi*longitude/longitudeCount,points=[];
+   for(let i=0;i<=segments;i++)points.push(point(.035+(pi-.07)*i/segments,phi));
+   line(points);
+  }
+  for(let latitude=1;latitude<=latitudeCount;latitude++){
+   const theta=pi*latitude/(latitudeCount+1),points=[];
+   for(let i=0;i<=segments;i++)points.push(point(theta,2*pi*i/segments));
+   points.push(points[0]);line(points);
+  }
+  const geometry=new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  geometry.computeBoundingSphere();
+  const lines=new THREE.LineSegments(geometry,new THREE.LineBasicMaterial({color:emissive,transparent:true,opacity:.48,depthWrite:false}));
+  lines.userData.worldEffect='holographic-surface';
+  lines.userData.longitudeCount=longitudeCount;
+  lines.userData.latitudeCount=latitudeCount;
+  group.add(lines);
+ }
  if(archetype==='station'){
   const core=add(new THREE.CylinderGeometry(size*.7,size*.7,size*1.1,12),std('#A6CADB',{metalness:.78}),group,true);core.rotation.z=pi/2;
   for(let i=-1;i<=1;i+=2){
@@ -216,7 +246,7 @@ export function buildWorld(THREE,obj,spec,mission=null,quality='high'){
    colors.push(c.r,c.g,c.b);
   }
   g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
-  add(g,std('#FFFFFF',{vertexColors:true,roughness:archetype==='moon'?.96:.74}),group,true);
+  add(g,std('#FFFFFF',{vertexColors:true,roughness:archetype==='moon'?.96:.74,...(completeSurface?{transparent:true,opacity:.76,depthWrite:false}: {})}),group,true);
   if(spec.atmosphere.intensity>.1)glow(size*1.09,spec.atmosphere.color,Math.min(.21,spec.atmosphere.intensity*.33));
  }
  if(['planet','terrestrial','ocean','volcanic','ice','moon','asteroid'].includes(archetype)){
@@ -226,6 +256,7 @@ export function buildWorld(THREE,obj,spec,mission=null,quality='high'){
    if(['volcano','floating_city','dome','forest','crystal'].includes(f.kind)){for(let i=0;i<count;i++)pillarSurface(f.kind,i+f.kind.length*10,count,f)}
    else if(f.kind==='craters'){for(let i=0;i<count;i++)craterSurface(i,count)}
    else if(f.kind==='honeycomb')honeycombSurface();
+   else if(f.kind==='holographic-surface'&&completeSurface)holographicSurface();
    else if(f.kind==='moon'){
     for(let i=0;i<count;i++){const body=add(sphere(.9+i*.13,12,8),std('#B8C8E2',{roughness:1}),group,true);const a=2*pi*i/count+.3;body.position.set(Math.cos(a)*size*(2.3+i*.17),Math.sin(a*2)*size*.33,Math.sin(a)*size*(2.3+i*.17))}
    }else if(f.kind==='ring')ring(size*1.45,.2,secondary,1.12,f.glow==='dawn');

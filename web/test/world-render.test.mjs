@@ -216,6 +216,36 @@ test('honeycomb is a deterministic static sphere-wide decoration and preserves m
  assert.deepEqual([...lines[0].geometry.getAttribute('position').array],[...copy[0].geometry.getAttribute('position').array]);
  assert.equal(first.group.userData.animation,'static');
 });
+test('holographic translucency covers the exterior sphere deterministically and scales with quality',()=>{
+ const o=object('planeta','Planeta oscuro con una superficie holográfica estática y translúcida',197);
+ const spec=fallbackWorldSpec(o),high=buildWorld(THREE,o,spec,null,'high'),low=buildWorld(THREE,o,spec,null,'low');
+ const effect=group=>{const found=[];group.traverse(node=>{if(node.userData.worldEffect==='holographic-surface')found.push(node)});return found};
+ const highLines=effect(high.group),lowLines=effect(low.group);
+ assert.equal(highLines.length,1);
+ assert.equal(highLines[0].userData.longitudeCount,16);
+ assert.equal(highLines[0].userData.latitudeCount,8);
+ assert.equal(lowLines[0].userData.longitudeCount,8);
+ assert.ok(lowLines[0].geometry.getAttribute('position').count<highLines[0].geometry.getAttribute('position').count);
+ const positions=highLines[0].geometry.getAttribute('position'),octants=new Set();
+ for(let i=0;i<positions.count;i++){
+  const x=positions.getX(i),y=positions.getY(i),z=positions.getZ(i);
+  const signs=[x>=0?1:-1,y>=0?1:-1,z>=0?1:-1].join('');octants.add(signs);
+  assert.ok(Math.abs(Math.hypot(x,y,z)/high.size-1.012)<1e-5);
+ }
+ assert.equal(octants.size,8);
+ assert.equal(high.clickables[0].material.transparent,true);
+ assert.equal(high.clickables[0].material.opacity,.76);
+ assert.equal(high.group.userData.animation,'static');
+ const partial={...spec,features:spec.features.filter(f=>f.kind!=='translucent-surface')};
+ const incomplete=buildWorld(THREE,o,partial);
+ assert.equal(effect(incomplete.group).length,0);
+ assert.equal(incomplete.clickables[0].material.transparent,false);
+ const misplaced=buildWorld(THREE,o,{...spec,archetype:'moon'});
+ assert.equal(effect(misplaced.group).length,0);
+ assert.equal(misplaced.clickables[0].material.transparent,false);
+ const ordinary=object('planeta','Planeta oscuro sin superficie especial',198),plain=buildWorld(THREE,ordinary,fallbackWorldSpec(ordinary));
+ assert.equal(plain.clickables[0].material.transparent,false);
+});
 
 test('issue 120 carries only renderer-backed bioluminescent forest and multicolor aurora semantics',()=>{
  const o=object('planeta','Bosques bioluminiscentes, auroras multicolores, cristales que almacenan la luz de tres lunas',120);

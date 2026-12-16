@@ -99,7 +99,19 @@ test('amber descriptions without honeycomb preserve the ordinary fallback palett
  const neutral=fallbackWorldSpec({...world,description:'Planet'});
  assert.deepEqual(amber.palette,neutral.palette);
 });
-
+test('holographic and translucent surfaces are added together and stay within the closed planetary contract',()=>{
+ const spec=fallbackWorldSpec({...world,description:'Planeta oscuro con una superficie holográfica estática y translúcida'});
+ assert.deepEqual(spec.features.slice(-2),[
+  {kind:'holographic-surface',count:1},
+  {kind:'translucent-surface',count:1}
+ ]);
+ assert.deepEqual(validateWorldSpec(spec),spec);
+ assert.throws(()=>validateWorldSpec({...spec,features:spec.features.slice(0,-1)}),/paired entry/i);
+ assert.throws(()=>validateWorldSpec({...spec,features:spec.features.map(f=>f.kind==='translucent-surface'?{...f,count:2}:f)}),/paired entry/i);
+ assert.throws(()=>validateWorldSpec({...spec,archetype:'moon'}),/planetary archetype/i);
+ assert.throws(()=>validateWorldSpec({...spec,features:spec.features.map(f=>({...f,density:30}))}),/Invalid feature/i);
+ assert.ok(!fallbackWorldSpec({...world,description:'Planeta con superficie holográfica'}).features.some(f=>f.kind.includes('surface')));
+});
 test('strict-provider nulls are valid only as empty optional values',()=>{
  const spec=fallbackWorldSpec({...world,description:'Planet with a gold ring at dawn'});
  const strict={...spec,scale:null,features:spec.features.map(f=>({...f,glow:null,finish:null}))};

@@ -1,14 +1,14 @@
 // WorldSpecV1: deterministic, declarative, no generated code or external asset URLs.
 export const TYPES=['planeta','estrella','luna','agujero-negro','estacion','asteroide'];
-export const FEATURES=['ocean','volcano','floating_city','moon','dome','ring','craters','satellite','aurora','forest','crystal','abandoned_planets','information_streams','static_ecosystems','escaped_agent_trace','honeycomb'];
+export const FEATURES=['ocean','volcano','floating_city','moon','dome','ring','craters','satellite','aurora','forest','crystal','abandoned_planets','information_streams','static_ecosystems','escaped_agent_trace','honeycomb','holographic-surface','translucent-surface'];
 export const ARCHETYPES=['terrestrial','ocean','volcanic','ice','star','moon','station','asteroid','black_hole'];
 const SCALES=['small','standard','large'];
 // Features each archetype actually draws in web/worlds/builder.mjs. validateWorldSpec stays permissive for legacy
 // objects; new factory specs must stay inside this table so an accepted capability is never silently dropped.
-const PLANETARY_RENDERED=Object.freeze(['ocean','volcano','floating_city','moon','dome','ring','craters','satellite','aurora','forest','crystal','honeycomb']);
+const PLANETARY_RENDERED=Object.freeze(['ocean','volcano','floating_city','moon','dome','ring','craters','satellite','aurora','forest','crystal','honeycomb','holographic-surface','translucent-surface']);
 export const RENDERED_FEATURES=Object.freeze({
  terrestrial:PLANETARY_RENDERED,ocean:PLANETARY_RENDERED,volcanic:PLANETARY_RENDERED,ice:PLANETARY_RENDERED,
- moon:Object.freeze(PLANETARY_RENDERED.filter(kind=>kind!=='honeycomb')),
+ moon:Object.freeze(PLANETARY_RENDERED.filter(kind=>kind!=='honeycomb'&&kind!=='holographic-surface'&&kind!=='translucent-surface')),
  asteroid:Object.freeze(['craters','crystal','ring']),
  station:Object.freeze(['satellite']),
  black_hole:Object.freeze(['ring','abandoned_planets','information_streams','static_ecosystems','escaped_agent_trace']),
@@ -51,6 +51,7 @@ export function fallbackWorldSpec(obj){
  if(forest&&bioluminescentForest)forest.glow='bioluminescent';
  add('crystal',/cristal|crystal/.test(description),/cristales|crystals/.test(description)?3:1);
  add('honeycomb',type==='planeta'&&/panal|honeycomb|hexagon/.test(description));
+ if(/holograf|holo/.test(description)&&/translucid|translucent/.test(description))features.push({kind:'holographic-surface',count:1},{kind:'translucent-surface',count:1});
  if(type==='planeta'&&!features.length)features.push({kind:'ocean',count:1},{kind:'moon',count:1});
  if(type==='luna'&&!features.length)features.push({kind:'craters',count:4});
  if(type==='estacion'&&!features.length)features.push({kind:'satellite',count:2});
@@ -78,6 +79,8 @@ export function validateWorldSpec(value){
  if(x.scale!==undefined&&x.scale!==null&&!SCALES.includes(x.scale))throw Error('Invalid scale');
  if(!x.palette||Object.keys(x.palette).some(k=>!['primary','secondary','emissive'].includes(k))||!['primary','secondary','emissive'].every(k=>HEX.test(x.palette[k])))throw Error('Invalid palette');
  if(!Array.isArray(x.features)||x.features.length>12)throw Error('Invalid feature array');
+ const surfaceFeatures=x.features.filter(f=>f?.kind==='holographic-surface'||f?.kind==='translucent-surface');
+ if(surfaceFeatures.length&&(surfaceFeatures.length!==2||!surfaceFeatures.some(f=>f.kind==='holographic-surface'&&f.count===1)||!surfaceFeatures.some(f=>f.kind==='translucent-surface'&&f.count===1)||!['terrestrial','ocean','volcanic','ice'].includes(x.archetype)))throw Error('Holographic and translucent surfaces require one paired entry on a planetary archetype');
  if(x.features.filter(f=>f?.kind==='honeycomb').length>1)throw Error('Honeycomb allows one feature entry');
  if(x.features.some(f=>f?.kind==='ring'&&f.finish==='gold')&&x.palette.secondary.toUpperCase()!==GOLD)throw Error('Invalid gold ring palette');
  // A ring may opt into a dawn halo; keep all render effects finite and explicit.
