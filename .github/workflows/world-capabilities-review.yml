@@ -1,0 +1,117 @@
+name: WorldSpec capability review
+on:
+  workflow_run:
+    workflows: [Projections native snapshot pilot]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Refresh an existing eligible agent-proposed PR
+        required: true
+        type: number
+permissions: {}
+jobs:
+  extract:
+    if: >-
+      github.repository == 'davidop/academyverso-2026' &&
+      github.event.repository.private == false &&
+      vars.ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      startsWith(github.event.workflow_run.head_branch, 'planet-feature/')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      eligible: ${{ steps.bind.outputs.eligible }}
+      pr: ${{ steps.bind.outputs.pr }}
+      base: ${{ steps.bind.outputs.base }}
+      head: ${{ steps.bind.outputs.head }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Resolve live eligible PR without checking out its code
+        id: bind
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MANUAL_PR: ${{ inputs.pr_number }}
+        run: node experiments/planet-feature-factory/world-capabilities/binding.mjs
+      - name: Extract declared capabilities and compare with pinned CLI
+        if: steps.bind.outputs.eligible == 'true'
+        env:
+          BASE_SHA: ${{ steps.bind.outputs.base }}
+          HEAD_SHA: ${{ steps.bind.outputs.head }}
+          PR_NUMBER: ${{ steps.bind.outputs.pr }}
+        run: |
+          set -euo pipefail
+          P="$RUNNER_TEMP/gh-projections"
+          O="$RUNNER_TEMP/world-evidence"
+          LAB="$RUNNER_TEMP/world-lab"
+          mkdir -p "$O" "$LAB/.github/projections/world-capabilities"
+          git fetch --no-tags origin "refs/pull/$PR_NUMBER/head"
+          test "$(git rev-parse FETCH_HEAD)" = "$HEAD_SHA"
+          git cat-file -e "$BASE_SHA^{commit}"
+          curl -fsSL --retry 2 -o "$P" https://github.com/githubnext/projections/releases/download/v0.6.0/gh-projections-linux-amd64
+          echo "d8a3851cb7ff8b106fac393927069941a19ce929943702f913945c7682e7fc97  $P" | sha256sum -c -
+          chmod +x "$P"
+          node experiments/planet-feature-factory/world-capabilities/features.mjs "$BASE_SHA" "$O/before.json"
+          node experiments/planet-feature-factory/world-capabilities/features.mjs "$HEAD_SHA" "$O/after.json"
+          cp experiments/planet-feature-factory/world-capabilities/features.mjs "$LAB/features.mjs"
+          cp experiments/planet-feature-factory/world-capabilities/projection.json "$LAB/.github/projections/world-capabilities/projection.json"
+          git -C "$LAB" init -q
+          git -C "$LAB" add .
+          git -C "$LAB" -c user.name=Fixture -c user.email=fixture@example.invalid commit -qm definition
+          (cd "$LAB" && "$P" compare -p world-capabilities --before-extraction "$O/before.json" --after-extraction "$O/after.json" --output "$O/comparison.json")
+          if jq -e '.comparison.changes | any(.status != "unchanged")' "$O/comparison.json" >/dev/null; then
+            for theme in light dark; do
+              "$P" show --from "$O/comparison.json" --theme "$theme" --png "$O/world-capabilities.$theme.png"
+            done
+            "$P" show --from "$O/comparison.json" --html "$O/world-capabilities.html"
+          fi
+          printf 'Base %s\nHead %s\nTrusted workflow revision %s\nCLI v0.6.0\n' "$BASE_SHA" "$HEAD_SHA" "$GITHUB_SHA" > "$O/provenance.txt"
+      - uses: actions/upload-artifact@v7
+        if: steps.bind.outputs.eligible == 'true'
+        with:
+          name: world-capabilities-review
+          path: ${{ runner.temp }}/world-evidence
+          retention-days: 30
+          if-no-files-found: error
+  publish:
+    needs: extract
+    if: needs.extract.outputs.eligible == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    concurrency:
+      group: world-capabilities-pr-${{ needs.extract.outputs.pr }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: experiments/planet-feature-factory/world-capabilities
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: world-capabilities-review
+          path: ${{ runner.temp }}/world-evidence
+      - name: Publish fixed PNGs and update the domain sticky comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ needs.extract.outputs.pr }}
+          BASE_SHA: ${{ needs.extract.outputs.base }}
+          HEAD_SHA: ${{ needs.extract.outputs.head }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          EVIDENCE_DIR: ${{ runner.temp }}/world-evidence
+        run: node experiments/planet-feature-factory/world-capabilities/publish.mjs
