@@ -23,4 +23,16 @@ The matrix tests stable and existing RC on frozen inputs with checksums, without
 
 ## Actual new agent-generated PR
 
-No open feature request has the approval label at this checkpoint. Do not approve a capability, add agent-proposed to a human-created PR, or launch a paid model merely for a video. A real feature candidate is #197 (holographic/translucent surface) after scope refinement, explicit acceptance and budget; #173 is another, likely more complex. Record the originating issue, accepted scope, agent run ID, head, native PNG comment and independent receipt. A draft can show native PNG before non-draft advisory review; keep the risk gate. No production changes or merges from this lab.
+No open feature request has the approval label at this checkpoint. Do not approve a capability, add agent-proposed to a human-created PR, or launch a paid model merely for a video. A real feature candidate is #197 (holographic/translucent surface): David resolved functional scope on 7 Dec (static, exterior visibility, real partial translucency, deterministic pattern). He explicitly did NOT authorize paid inference or feature:approved-for-implementation. It requires separate budget authorization; #173 is a synthetic held test, not a feature candidate without new product confirmation. #159 has a threat warning and is not suitable for this demo. Record the originating issue, accepted scope, agent run ID, head, native PNG comment and independent receipt. A draft can show native PNG before non-draft advisory review; keep the risk gate. No production changes or merges from this lab.
+
+## Verified checkpoint, 16 December
+
+Both versions passed the [same replay run](https://github.com/davidop/academyverso-2026/actions/runs/49691514987), including 5 parser tests each. Counts:
+
+| PR | repository-map | world-capabilities | agentic-workflows | coordinator | CI |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 184 | 9 | 6 | 0 | 0 | 0 |
+| 193 | 11 | 2 | 0 | 0 | 0 |
+| 153 | 26 | n/a | 2 | 1 | 0 |
+
+[Inline gallery, no download required](https://github.com/davidop/academyverso-2026/pull/222#issuecomment-7755688880). Optional ZIPs retain native HTML, PNG and JSON. Images were copied from the verified stable run into an immutable snapshots commit `65657d9c089b67d55388078569bb872ae7f6a9af`; the one-off publishing workflow has been removed. The lab remains a draft, not a production pin migration. Identical counts are not proof of byte-for-byte identical output or complete compatibility. No live agent launch, no native PR Artifacts test in RC3.
