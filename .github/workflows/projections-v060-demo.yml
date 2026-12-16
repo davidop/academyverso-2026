@@ -1,0 +1,63 @@
+name: Projections v0.6 historical demo
+on:
+  pull_request:
+    paths:
+      - '.github/projections/**'
+      - '.github/workflows/projections-native-preview.yml'
+      - '.github/workflows/projections-pull-request.yml'
+      - '.github/workflows/projections-v060-demo.yml'
+      - '.github/workflows/planet-feature-projections-review.yml'
+      - 'experiments/planet-feature-factory/projections-review*'
+permissions:
+  contents: read
+jobs:
+  historical:
+    if: github.event.repository.private == false && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Replay real historical agent PR 193 with current trusted definitions
+        env:
+          POLICY_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          P="$RUNNER_TEMP/gh-projections"
+          O="$RUNNER_TEMP/academy-projections-demo"
+          BASE=85f3b0244bb42b2bb4805185231e0f34092137dd
+          HEAD=f466d7b13ef3ec19c540741ee77b10480067b70d
+          mkdir -p "$O/comparisons"
+          test "$(git rev-parse HEAD)" = "$POLICY_SHA"
+          git fetch --no-tags origin refs/pull/193/head
+          test "$(git rev-parse FETCH_HEAD)" = "$HEAD"
+          git cat-file -e "$BASE^{commit}"
+          curl -fsSL --retry 2 -o "$P" https://github.com/githubnext/projections/releases/download/v0.6.0/gh-projections-linux-amd64
+          echo "d8a3851cb7ff8b106fac393927069941a19ce929943702f913945c7682e7fc97  $P" | sha256sum -c -
+          chmod +x "$P"
+          "$P" --version | tee "$O/version.txt"
+          printf 'Historical PR: 193\nBase: %s\nHead: %s\nDefinition revision: %s\n' "$BASE" "$HEAD" "$POLICY_SHA" | tee "$O/provenance.txt"
+          for id in agentic-workflows ci-workflows planet-factory-coordinator repository-map; do
+            "$P" compare "$BASE..$HEAD" -p "$id" --definition-revision "$POLICY_SHA" --json --no-cache --output "$O/comparisons/$id.json"
+            jq -e '.format == "projections.comparison" and (.comparison.changes | type == "array")' "$O/comparisons/$id.json"
+            if jq -e '.comparison.changes | length > 0' "$O/comparisons/$id.json" >/dev/null; then
+              "$P" show --from "$O/comparisons/$id.json" --theme light --png "$O/$id.light.png"
+              "$P" show --from "$O/comparisons/$id.json" --theme dark --png "$O/$id.dark.png"
+              "$P" show --from "$O/comparisons/$id.json" --html "$O/$id.html"
+            fi
+          done
+          node experiments/planet-feature-factory/projections-review.mjs --repo "$GITHUB_REPOSITORY" --pr 193 --base-sha "$BASE" --head-sha "$HEAD" --binding-ok true --cli-version 0.6.0 --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT" --definitions-dir .github/projections --compare-dir "$O/comparisons" --receipt-out "$O/receipt.json" --summary-out "$GITHUB_STEP_SUMMARY"
+          jq -e '.disposition != "incomplete"' "$O/receipt.json"
+          echo 'Historical replay, not an original review of PR 193 or a native comment.' >> "$GITHUB_STEP_SUMMARY"
+          jq -r '.coverage[] | [.projection,.changeCount] | @tsv' "$O/receipt.json"
+      - name: Upload historical evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: academy-projections-historical-pr193
+          path: ${{ runner.temp }}/academy-projections-demo/
+          retention-days: 30
+          if-no-files-found: warn
