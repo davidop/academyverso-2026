@@ -7,7 +7,7 @@ David Oliva y Sergio Valverde · Complemento al vídeo de la charla del 26/11/20
 - [Presentación publicada](https://davidop.github.io/academyverso-2026/presentation-demo/)
 - [Deck y notas de presentador](slides-demo.md)
 - [Universo 3D](https://davidop.github.io/academyverso-2026/#universe)
-- Duración objetivo: **10:10**, incluidas las acciones en pantalla. Versión corta: unos 7 min. Versión conversacional: 12–14 min si se amplían los detalles técnicos y se dejan respirar las demostraciones.
+- Duración objetivo: **10:50**, incluidas las acciones en pantalla. Versión corta: unos 7 min. Versión conversacional: 12–14 min si se amplían los detalles técnicos y se dejan respirar las demostraciones.
 - Guion propuesto, no transcripción del evento. Reparto intercambiable. Las frases son locución sugerida; no hace falta memorizarlas literalmente.
 
 ## 1. Storytelling: qué queremos que recuerde quien vea el vídeo
@@ -23,7 +23,7 @@ El giro narrativo consiste en pasar de pedir a un agente que implemente una tare
 | I. Recuperamos la misión | 00:00–01:45 | ¿Qué queríamos demostrar en la charla? | Encargo, ensayo y portal |
 | II. Abrimos la caja negra | 01:45–04:00 | ¿Cómo funciona y qué pasa cuando no puede responder? | Arquitectura, WorldSpec, Planet Factory |
 | III. Lo demostramos | 04:00–07:00 | ¿Tenemos casos reales y límites? | Panal, Singularidad 404, Prisma y cascada |
-| IV. Cerramos el círculo | 07:00–10:10 | ¿Cómo sabemos qué se ha aprobado y entregado? | CI, SHA, Projections, recibos, conclusión |
+| IV. Cerramos el círculo | 07:00–10:50 | ¿Cómo sabemos qué se ha aprobado y entregado? | CI, SHA, Projections, recibos, conclusión |
 
 **Idea fuerza:** una petición puede generar contenido o revelar una nueva capacidad de producto. La IA propone; el contrato, las políticas y las personas determinan qué se puede entregar.
 
@@ -208,11 +208,23 @@ Las locuciones principales son deliberadamente compactas para reservar tiempo de
 
 **Límites:** es un replay posterior con definiciones confiables actuales, no la revisión original de #193. La comparación nativa usa el merge commit; el revisor independiente compara base y HEAD exactos. La nueva integración no demuestra por sí sola el disparo de eventos de cada PR de agente. Verificar el estado antes de grabar. No anunciar soporte publicado para PR Artifacts de Projections ni usar sus PRs upstream sin release.
 
+**Transición:** «Y cada tipo de cambio necesita una vista distinta».
+
+### 12. No todas las PR cambian lo mismo
+
+**08:40–09:20 | Sergio | Galería de vistas**
+
+**Locución:**
+
+> Y no tiene sentido utilizar siempre el mismo diagrama. En la PR de Singularidad 404 podemos ver tres capacidades nuevas del contrato WorldSpec. En la del panal, una. Si cambiamos cómo se gobiernan los agentes, nos interesa otra vista: qué herramientas y alcance declaran los workflows y cómo cambia su coordinación. Hemos reproducido tres PRs históricas con las dos versiones, 0.6.0 y la release candidate 0.7.0-rc.3. La galería oficial también tiene ejemplos de API, dependencias, bases de datos e infraestructura. Elegimos la vista según lo que queremos revisar.
+
+**En pantalla:** [galería propia con PNG inline](https://github.com/davidop/academyverso-2026/pull/222#issuecomment-7755688880) y [galería oficial](https://github.com/githubnext/projections/blob/v0.6.0/docs/gallery.md), [web](https://projections.githubnext.com/). La [CI](https://github.com/davidop/academyverso-2026/actions/runs/49691514987) pasó en ambas versiones. No abrir descargas salvo para enseñar HTML. El extractor de capacidades solo lee declaraciones; no acredita el renderer de Three.js ni el comportamiento. No afirmar que la RC incorpora PR Artifacts: ese soporte sigue en PRs upstream.
+
 **Paso a David:** «Y aunque podamos revisar mejor lo que ha cambiado, integrar código no significa que la necesidad original se haya resuelto».
 
-### 12. No basta con que el PR esté verde
+### 13. No basta con que el PR esté verde
 
-**08:40–09:20 | David | Recibo de replay**
+**09:20–10:00 | David | Recibo de replay**
 
 **Intención:** cerrar la cadena entre una petición y su entrega, no solo el ciclo de código.
 
@@ -226,9 +238,9 @@ Las locuciones principales son deliberadamente compactas para reservar tiempo de
 
 **Transición:** «Ya tenemos los dos circuitos: generar contenido y evolucionar el código».
 
-### 13. De generar mundos a evolucionar software
+### 14. De generar mundos a evolucionar software
 
-**09:20–10:10 | Ambos | Cierre a dos voces**
+**10:00–10:50 | Ambos | Cierre a dos voces**
 
 **Intención:** que el espectador recuerde el patrón y sepa trasladarlo a otro producto.
 
@@ -261,7 +273,7 @@ Recordad seis imágenes en orden, como estaciones del viaje:
 
 ## 4. Versión corta y versión larga
 
-| Bloque | Corta (~7 min) | Base (10:10) |
+| Bloque | Corta (~7 min) | Base (10:50) |
 | --- | --- | --- |
 | Misión y vuelo | 1:15 | 1:45 |
 | Arquitectura, contrato, factoría | 1:30 | 2:15 |
@@ -270,13 +282,14 @@ Recordad seis imágenes en orden, como estaciones del viaje:
 | Prisma/cascada | 0:35 | 0:45 |
 | Gobernanza y replay | 1:10 | 1:30 |
 | Projections (replay histórico) | Opcional | 0:50 |
+| Galería de vistas | Opcional | 0:40 |
 | Cierre | 0:35 | 0:50 |
 
 En versión corta, omitir las pantallas de respaldo de agentes, mostrar Prisma sin navegar al caso de cascada y explicar el recibo durante el panal. No eliminar la distinción entre contenido y código ni la aprobación humana. Para la versión larga, usar las ampliaciones de cada escena, con espacio para el vuelo y la navegación. No rellenar tiempo esperando ejecuciones nuevas.
 
 ## 5. Checklist antes de grabar
 
-- [ ] Abrir [deck de grabación](https://davidop.github.io/academyverso-2026/presentation-demo/) y verificar sus 13 escenas.
+- [ ] Abrir [deck de grabación](https://davidop.github.io/academyverso-2026/presentation-demo/) y verificar sus 14 escenas.
 - [ ] Abrir [PR #220 con el PNG incrustado](https://github.com/davidop/academyverso-2026/pull/220#issuecomment-7754768673) y [run histórico](https://github.com/davidop/academyverso-2026/actions/runs/49684576832); verificar imagen y guardar un respaldo local. No presentar el replay como una PR nueva.
 - [ ] Ensayar con cronómetro; ajustar los tramos según la velocidad de locución y navegación real.
 - [ ] Abrir las pestañas de GitHub en el orden de los casos; ajustar zoom para que se lean los fragmentos.
@@ -291,6 +304,6 @@ En versión corta, omitir las pantallas de respaldo de agentes, mostrar Prisma s
 
 ## 6. Referencias y límites
 
-Este guion se apoya en el deck de 13 escenas, el README, las Issues/PRs enlazadas y las evidencias de replay registradas. El estado de GitHub Pages del merge de la PR #199 se comprobó como exitoso el 8/12/2026. Esto no sustituye un ensayo visual a 1280 × 720 ni una prueba del estado actual de los objetos en D1. No se afirman costes, tiempos de ejecución, adopción o autonomía completa sin evidencia.
+Este guion se apoya en el deck de 14 escenas, el README, las Issues/PRs enlazadas y las evidencias de replay registradas. El estado de GitHub Pages del merge de la PR #199 se comprobó como exitoso el 8/12/2026. Esto no sustituye un ensayo visual a 1280 × 720 ni una prueba del estado actual de los objetos en D1. No se afirman costes, tiempos de ejecución, adopción o autonomía completa sin evidencia.
 
 Prepared with ChatGPT; pendiente de ensayo y revisión por David y Sergio.
