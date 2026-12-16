@@ -61,7 +61,7 @@ function runFixtureCli(fixture, overrides = []) {
     '--base-sha', 'a'.repeat(40),
     '--head-sha', 'b'.repeat(40),
     '--binding-ok', fixture.bindingOk,
-    '--cli-version', '0.4.0',
+    '--cli-version', '0.6.0',
     '--run-id', '1',
     '--run-attempt', '1',
     '--definitions-dir', fixture.definitionsDir,
@@ -181,7 +181,7 @@ test('receipt v1 carries repo, PR, SHAs, CLI version, run, definition digests, c
   assert.equal(receipt.pullRequest, 214);
   assert.equal(receipt.baseSha, 'a'.repeat(40));
   assert.equal(receipt.headSha, 'b'.repeat(40));
-  assert.equal(receipt.cliVersion, '0.4.0');
+  assert.equal(receipt.cliVersion, '0.6.0');
   assert.equal(receipt.runId, '1');
   assert.match(receipt.definitions[0].digest, /^sha256:[0-9a-f]{64}$/);
   assert.equal(receipt.coverage[0].status, 'extracted');
@@ -212,7 +212,7 @@ test('summary never reports clear when evidence is missing', () => {
   rmSync(join(fixture.compareDir, 'repository-map.json'));
   const receipt = buildReceipt({
     repository: 'x', pullRequest: 1, baseSha: 'a', headSha: 'b', bindingVerified: true,
-    cliVersion: '0.4.0', runId: '1', runAttempt: '1',
+    cliVersion: '0.6.0', runId: '1', runAttempt: '1',
     definitions: [{ id: 'repository-map', extractor: 'repository-map', digest: 'sha256:x' }],
     coverage: [{ projection: 'repository-map', status: 'error', digest: null, entityCount: 0, relationshipCount: 0, changeCount: 0, findingIds: [], problems: ['x'] }],
     definitionProblems: [],
@@ -250,9 +250,9 @@ test('the workflow cancels superseded runs per pull request', () => {
   assert.match(workflow, /concurrency:\s*\n\s{2}group: planet-feature-projections-review-\$\{\{ github\.event\.pull_request\.number \}\}\s*\n\s{2}cancel-in-progress: true/);
 });
 
-test('the CLI is pinned to the immutable v0.4.0 release and verified by digest before use', () => {
-  assert.match(workflow, /PROJECTIONS_CLI_RELEASE: v0\.4\.0/);
-  assert.match(workflow, /PROJECTIONS_CLI_SHA256: 328d70361bf13367f77cb3648076d1244d6d60a5a9f15bf6b5e376d31247927b/);
+test('the CLI is pinned to the immutable v0.6.0 release and verified by digest before use', () => {
+  assert.match(workflow, /PROJECTIONS_CLI_RELEASE: v0\.6\.0/);
+  assert.match(workflow, /PROJECTIONS_CLI_SHA256: d8a3851cb7ff8b106fac393927069941a19ce929943702f913945c7682e7fc97/);
   assert.match(workflow, /echo "\$\{PROJECTIONS_CLI_SHA256\}\s+gh-projections" \| sha256sum -c -/);
   assert.match(workflow, /releases\/download\/\$\{PROJECTIONS_CLI_RELEASE\}\/gh-projections-linux-amd64/);
   assert.match(workflow, /\.\/gh-projections --version/);
@@ -273,7 +273,7 @@ test('the exact event base is checked out before staging trusted helper and defi
 test('trust mode and repository code execution are never enabled', () => {
   assert.doesNotMatch(workflow, /--trust/);
   assert.doesNotMatch(workflow, /--container|--in-place|component code/);
-  assert.match(workflow, /compare "\$\{BASE_SHA\}\.\.\$\{HEAD_SHA\}" -p "\$id" --json --no-cache/);
+  assert.match(workflow, /compare "\$\{BASE_SHA\}\.\.\$\{HEAD_SHA\}" -p "\$id" --definition-revision "\$BASE_SHA" --json --no-cache/);
 });
 
 test('exact base/head SHAs are bound and verified before any extraction', () => {

@@ -13,11 +13,11 @@ El workflow `.github/workflows/planet-feature-projections-review.yml` se ejecuta
 `agent-proposed` no draft de PRs de primer contribuidor dentro del repo, cuando
 `ACADEMYVERSO_PLANET_FACTORY_ENABLED == 'true'`:
 
-1. Descarga el CLI `gh-projections` **v0.4.0** (release inmutable) y verifica su
+1. Descarga el CLI `gh-projections` **v0.6.0** (release inmutable) y verifica su
    digest SHA-256 hardcoded antes de ejecutarlo.
 2. Hace checkout del SHA exacto de la base (solo PRs contra la rama por defecto) y extrae helper y definiciones de ese commit. El head se consulta como datos Git, nunca como directorio de trabajo del revisor.
 3. Ejecuta `projections compare BASE..HEAD` por proyección contra SHAs exactos
-   del evento (`base.sha` / `head.sha`), sin caché y sin `--trust`.
+   del evento (`base.sha` / `head.sha`), con `--definition-revision BASE`, sin caché y sin `--trust`.
 4. El helper puro `experiments/planet-feature-factory/projections-review.mjs`
    convierte la salida en un receipt JSON v1 + resumen acotado (≤25 hallazgos)
    publicados como step summary y artifact `planet-feature-projections-review`
@@ -100,3 +100,9 @@ node --test experiments/planet-feature-factory/projections-review.test.mjs
 A raíz del [análisis práctico de Sulat](https://news.sulat.com/2026/12/10/github-next-projections/), mantener `compare` como ruta primaria hasta contrastar el comportamiento de `pr` con los mismos commits. El evento `labeled` cubre PRs que reciben agent-proposed después de estar listas; otras etiquetas no activan el revisor. El checkout del evento base evita que paths/symlinks del head sustituyan el helper, binario o artifacts de revisión. La revisión sigue siendo advisory; no publicar SARIF ni añadir permisos de escritura antes del piloto.
 
 Siguiente evidencia: comparar un cambio estructural positivo, uno sin cambios para cada proyección y un caso de fallo; conservar SHA, versión, duración, tamaño, salida y cobertura. Evaluar reglas nativas con enforce y SARIF en artifacts, sin upload privilegiado. No inferir cobertura de runtime ni ahorro de tokens. La CI de la PR anterior estaba verde pero el workflow estructural aparecía skipped; no confundirlo con una ejecución end-to-end.
+
+## Migración v0.6.0 y experiencia de PR (candidata)
+
+El productor `projections-native-preview.yml` usa el commit de integración de las PRs de la feature factory, incluidas las draft, y el commit de cada push a main. El consumidor oficial separado genera comentarios sticky con imágenes cuando hay cambios estructurales y un ZIP HTML opcional. No ejecuta código de la PR. El revisor independiente mantiene base/head exactos, definiciones de la base y receipt advisory; sus resultados no son equivalentes a la comparación del commit de integración. El layout plano sigue admitido (deprecated) en v0.6.0; migrarlo en un cambio coordinado posterior para no romper el helper histórico.
+
+Validación pendiente: CI de esta PR, push a main con artifact base, PR agent-proposed real con una adición de fichero o cambio de workflow, comparación, comentario visible y HTML si hay cambios; verificar también supresión de eventos gh-aw. No introducir credenciales nuevas ni generar features de pago para probar sin un presupuesto explícito. Si la PR no cambia las dimensiones proyectadas, el comentario nativo puede desaparecer y eso no demuestra corrección funcional. Rollback: revertir esta PR, conservar los receipts y artifacts históricos.
