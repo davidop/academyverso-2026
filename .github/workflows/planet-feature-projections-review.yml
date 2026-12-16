@@ -77,10 +77,10 @@ jobs:
       - name: Install the digest-pinned Projections CLI
         if: hashFiles('trusted/projections-review.mjs') != ''
         env:
-          # githubnext/projections v0.4.0 is an immutable release; the digest below was
+          # githubnext/projections v0.6.0 is an immutable release; the digest below was
           # taken from the release assets and must be updated together with the version.
-          PROJECTIONS_CLI_RELEASE: v0.4.0
-          PROJECTIONS_CLI_SHA256: 328d70361bf13367f77cb3648076d1244d6d60a5a9f15bf6b5e376d31247927b
+          PROJECTIONS_CLI_RELEASE: v0.6.0
+          PROJECTIONS_CLI_SHA256: d8a3851cb7ff8b106fac393927069941a19ce929943702f913945c7682e7fc97
         run: |
           set -euo pipefail
           curl -sSfL -o gh-projections "https://github.com/githubnext/projections/releases/download/${PROJECTIONS_CLI_RELEASE}/gh-projections-linux-amd64"
@@ -101,7 +101,7 @@ jobs:
             id="$(basename "$def" .json)"
             # The four allowlisted extractors only read files; no trust or container flags.
             # A failed extraction is recorded as an error placeholder so the receipt stays incomplete.
-            ./gh-projections compare "${BASE_SHA}..${HEAD_SHA}" -p "$id" --json --no-cache \
+            ./gh-projections compare "${BASE_SHA}..${HEAD_SHA}" -p "$id" --definition-revision "$BASE_SHA" --json --no-cache \
               --output "projections-compare/${id}.json" \
               || printf '{"error":"compare failed for %s"}\n' "$id" > "projections-compare/${id}.json"
           done
@@ -121,7 +121,7 @@ jobs:
             --base-sha "$BASE_SHA" \
             --head-sha "$HEAD_SHA" \
             --binding-ok "$BINDING_OK" \
-            --cli-version "0.4.0" \
+            --cli-version "0.6.0" \
             --run-id "$GITHUB_RUN_ID" \
             --run-attempt "$GITHUB_RUN_ATTEMPT" \
             --definitions-dir trusted/.github/projections \
