@@ -1,6 +1,6 @@
 // Trusted workflow only. Fixed paths; no PR checkout, no PR code execution.
 // The native Projections consumer continues to own the generic sticky comment.
-import { readFileSync, statSync } from 'node:fs';
+import { readFileSync, lstatSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -15,15 +15,15 @@ export function validateEvidence(doc,b){
   return doc.comparison.changes.filter(x=>x.status!=='unchanged').length;
 }
 export function pngBytes(path){
-  const st=statSync(path);if(!st.isFile()||st.size<24||st.size>8*1024*1024)throw Error('Invalid PNG size');
+  const st=lstatSync(path);if(!st.isFile()||st.size<24||st.size>8*1024*1024)throw Error('Invalid PNG size');
   const bytes=readFileSync(path);if(bytes.subarray(0,8).toString('hex')!=='89504e470d0a1a0a'||bytes.toString('ascii',12,16)!=='IHDR'||bytes.readUInt32BE(16)<1||bytes.readUInt32BE(16)>8192||bytes.readUInt32BE(20)<1||bytes.readUInt32BE(20)>8192)throw Error('Invalid PNG header');
   return bytes;
 }
-export function commentBody(b,count,images,runId){
+export function commentBody(b,count,images,runId,artifactId){
   const body=[marker,'## WorldSpec capabilities · structural review','', 'Declared product capabilities at exact base and head. Advisory only; this does not prove rendering, behavior or approval.', '', 'Base: `'+b.base+'` · Head: `'+b.head+'`', '', '**'+count+' structural change records**.'];
   if(images)body.push('', '<picture>','  <source media="(prefers-color-scheme: dark)" srcset="'+images.dark+'">','  <img alt="WorldSpec capability comparison" src="'+images.light+'">','</picture>');
   else body.push('', 'No changes in the declared capability catalog for this comparison.');
-  body.push('', 'The native Projections comment covers repository map and workflow views separately.', '', '**Optional evidence:** [CI run and HTML/JSON downloads](https://github.com/'+b.repository+'/actions/runs/'+runId+').');
+  body.push('', 'The native Projections comment covers repository map and workflow views separately.', '', '**Optional evidence:** [CI run](https://github.com/'+b.repository+'/actions/runs/'+runId+')'+(/^[1-9][0-9]*$/.test(String(artifactId))?' · [Download HTML/JSON/PNG](https://github.com/'+b.repository+'/actions/runs/'+runId+'/artifacts/'+artifactId+')':'')+'.');
   return body.join('\n');
 }
 async function live(b){return sameBinding(await api('pulls/'+b.pr),b,b.repository,b.defaultBranch);}
@@ -41,6 +41,7 @@ async function publishImages(b,dir){
     const ref=await api('git/ref/heads/projections-snapshots'),parent=ref.object.sha;
     const commit=await api('git/commits/'+parent);
     const tree=await api('git/trees',{method:'POST',body:{base_tree:commit.tree.sha,tree:entries.map(({theme,...entry})=>entry)}});
+    if(tree.sha===commit.tree.sha)return Object.fromEntries(entries.map(e=>[e.theme,'https://raw.githubusercontent.com/'+b.repository+'/'+parent+'/'+e.path]));
     const next=await api('git/commits',{method:'POST',body:{message:'Publish WorldSpec structural evidence for PR '+b.pr,tree:tree.sha,parents:[parent]}});
     try{
       await api('git/refs/heads/projections-snapshots',{method:'PATCH',body:{sha:next.sha,force:false}});
@@ -63,9 +64,11 @@ async function main(){
   if(b.repository!=='davidop/academyverso-2026'||b.defaultBranch!=='main'||!/^[1-9][0-9]*$/.test(process.env.GITHUB_RUN_ID??''))throw Error('Unexpected publication scope');
   const doc=JSON.parse(readFileSync(join(dir,'comparison.json'),'utf8'));
   const count=validateEvidence(doc,b);
+  const provenance=readFileSync(join(dir,'provenance.txt'),'utf8');
+  if(provenance!==('Base '+b.base+'\nHead '+b.head+'\nTrusted workflow revision '+process.env.GITHUB_SHA+'\nCLI v0.6.0\n'))throw Error('Evidence provenance mismatch');
   if(!await live(b)){console.log('Stale PR; skip publication');return;}
   const images=count?await publishImages(b,dir):null;
-  const body=commentBody(b,count,images,process.env.GITHUB_RUN_ID);
+  const body=commentBody(b,count,images,process.env.GITHUB_RUN_ID,process.env.ARTIFACT_ID);
   const old=(await existingComments(b.pr)).filter(c=>c.user?.login==='github-actions[bot]'&&c.body?.startsWith(marker));
   if(old.length>1)throw Error('Multiple owned comments; manual reconciliation required');
   if(!await live(b)){console.log('Stale PR; skip comment');return;}

@@ -32,6 +32,7 @@ jobs:
       pr: ${{ steps.bind.outputs.pr }}
       base: ${{ steps.bind.outputs.base }}
       head: ${{ steps.bind.outputs.head }}
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -78,6 +79,7 @@ jobs:
           fi
           printf 'Base %s\nHead %s\nTrusted workflow revision %s\nCLI v0.6.0\n' "$BASE_SHA" "$HEAD_SHA" "$GITHUB_SHA" > "$O/provenance.txt"
       - uses: actions/upload-artifact@v7
+        id: upload
         if: steps.bind.outputs.eligible == 'true'
         with:
           name: world-capabilities-review
@@ -114,4 +116,5 @@ jobs:
           HEAD_SHA: ${{ needs.extract.outputs.head }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           EVIDENCE_DIR: ${{ runner.temp }}/world-evidence
+          ARTIFACT_ID: ${{ needs.extract.outputs.artifact_id }}
         run: node experiments/planet-feature-factory/world-capabilities/publish.mjs

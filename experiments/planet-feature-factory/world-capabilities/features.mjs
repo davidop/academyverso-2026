@@ -8,7 +8,7 @@ export function features(source) {
   const declarations=[...source.matchAll(/^export const FEATURES\s*=\s*\[([^\]\r\n]*)\]\s*;\s*$/gm)];
   if(declarations.length!==1) throw Error('Unsupported or ambiguous FEATURES declaration');
   const keys=declarations[0][1].split(',').map(s=>s.trim()).map(s=>{
-    if(!/^'[a-z][a-z0-9_]*'$/.test(s)) throw Error('Unsupported feature key literal');
+    if(!/^'[a-z][a-z0-9_]{0,80}'$/.test(s)) throw Error('Unsupported feature key literal');
     return s.slice(1,-1);
   });
   if(keys.length>100||new Set(keys).size!==keys.length) throw Error('Invalid feature keys');
