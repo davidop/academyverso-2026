@@ -1,0 +1,14 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {extract,features} from './features.mjs';
+import {eligible,eventCandidates,sameBinding} from './binding.mjs';
+import {validateEvidence,commentBody} from './publish.mjs';
+const repo='davidop/academyverso-2026', a='a'.repeat(40), b='b'.repeat(40);
+const pr={number:1,state:'open',head:{repo:{full_name:repo},ref:'planet-feature/x',sha:b},base:{repo:{full_name:repo},ref:'main',sha:a},labels:[{name:'agent-proposed'}],draft:true};
+const event={repository:{full_name:repo},workflow_run:{event:'pull_request',conclusion:'success',head_repository:{full_name:repo},head_sha:b,head_branch:'planet-feature/x'}};
+const binding={pr:1,base:a,head:b,repository:repo,defaultBranch:'main'};
+test('draft real feature eligible; non-agent or fork excluded',()=>{assert(eligible(pr,repo,'main'));assert(!eligible({...pr,labels:[]},repo,'main'));assert(!eligible({...pr,head:{...pr.head,repo:{full_name:'other/fork'}}},repo,'main'));});
+test('bind only successful exact head and branch; manual refresh still eligible',()=>{assert.equal(eventCandidates(event,[pr],repo,'main').length,1);assert.equal(eventCandidates({...event,workflow_run:{...event.workflow_run,head_sha:a}},[pr],repo,'main').length,0);assert.equal(eventCandidates({repository:{full_name:repo}},[pr],repo,'main',1).length,1);assert(!sameBinding({...pr,base:{...pr.base,sha:b}},binding,repo,'main'));});
+test('feature extraction deterministic and rejects dynamic input',()=>{assert.deepEqual(extract("export const FEATURES=['ring','ocean'];"),extract("export const FEATURES=['ocean','ring'];"));assert.throws(()=>features("export const FEATURES=[...other];"));assert.throws(()=>features("export const FEATURES=['ring','ring'];"));});
+test('comparison validates domain and change IDs; zero is distinct',()=>{const doc={format:'projections.comparison',version:0,before:{projection:{id:'world-capabilities'}},after:{projection:{id:'world-capabilities'}},comparison:{changes:[{id:'feature:honeycomb',status:'added'},{id:'declares:honeycomb',status:'added'}]}};assert.equal(validateEvidence(doc,binding),2);assert.equal(validateEvidence({...doc,comparison:{changes:[]}},binding),0);assert.throws(()=>validateEvidence({...doc,comparison:{changes:[{id:'<script>',status:'added'}]}},binding));});
+test('sticky comment has images first and optional downloads at end',()=>{const body=commentBody(binding,2,{light:'https://example.invalid/light.png',dark:'https://example.invalid/dark.png'},123,456);assert(body.includes('<picture>'));assert(body.indexOf('<picture>')<body.indexOf('Optional evidence'));assert(body.includes(b));assert(body.includes('/artifacts/456'));assert(!commentBody(binding,0,null,123).includes('<picture>'));});

@@ -22,6 +22,7 @@ jobs:
           node --check web/app.js
           node --check web/webmcp.mjs
           node --test web/test/webmcp.test.mjs
+          node --test experiments/planet-feature-factory/world-capabilities/review.test.mjs
           node --check web/worlds/spec.mjs
           node --check web/worlds/builder.mjs
           node --check web/worlds/birth.mjs

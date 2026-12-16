@@ -1,0 +1,21 @@
+{
+  "id": "world-capabilities",
+  "title": "Declared WorldSpec features",
+  "extractor": {
+    "command": [
+      "node",
+      "features.mjs"
+    ],
+    "sources": [
+      "features.mjs"
+    ],
+    "access": "files"
+  },
+  "renderer": "graph",
+  "execution": {
+    "determinism": "pure",
+    "scope": [
+      "features.mjs"
+    ]
+  }
+}
