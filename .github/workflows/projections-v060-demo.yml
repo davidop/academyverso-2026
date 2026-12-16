@@ -61,3 +61,58 @@ jobs:
           path: ${{ runner.temp }}/academy-projections-demo/
           retention-days: 30
           if-no-files-found: warn
+  publish-demo-png:
+    # Temporary, fixed replay only. No checkout or execution of downloaded content.
+    if: github.event.pull_request.number == 220 && github.event.pull_request.head.repo.full_name == github.repository && github.repository == 'davidop/academyverso-2026'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49684576832
+          name: academy-projections-historical-pr193
+          path: ${{ runner.temp }}/fixed-replay
+      - name: Publish only the verified replay PNGs to the dedicated snapshots branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/fixed-replay"
+          for theme in light dark; do
+            file="repository-map.$theme.png"
+            dest="pull/193/replay-49684576832/$file"
+            python - "$file" <<'PY'
+          import sys, struct
+          from pathlib import Path
+          p=Path(sys.argv[1])
+          assert p.is_file() and not p.is_symlink() and 24 <= p.stat().st_size <= 8*1024*1024
+          with p.open('rb') as f: header=f.read(24)
+          assert header[:8] == b'\x89PNG\r\n\x1a\n'
+          w,h=struct.unpack('>II',header[16:24])
+          assert 0 < w <= 8192 and 0 < h <= 8192
+          PY
+            if gh api "repos/$GITHUB_REPOSITORY/contents/$dest?ref=projections-snapshots" > "$RUNNER_TEMP/existing.json" 2>/dev/null; then
+              python - "$file" "$RUNNER_TEMP/existing.json" <<'PY'
+          import sys,json,hashlib
+          from pathlib import Path
+          b=Path(sys.argv[1]).read_bytes()
+          assert json.load(open(sys.argv[2]))['sha']==hashlib.sha1(b'blob '+str(len(b)).encode()+b'\0'+b).hexdigest()
+          PY
+            else
+              python - "$file" <<'PY' > "$RUNNER_TEMP/png-request.json"
+          import sys,json,base64
+          from pathlib import Path
+          print(json.dumps({"branch":"projections-snapshots","message":"docs: retain verified historical projection image for PR 193","content":base64.b64encode(Path(sys.argv[1]).read_bytes()).decode()}))
+          PY
+              gh api --method PUT "repos/$GITHUB_REPOSITORY/contents/$dest" --input "$RUNNER_TEMP/png-request.json" --jq '.commit.sha'
+            fi
+          done
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/projections-snapshots" --jq '.object.sha')
+          echo "Immutable images commit: $sha" | tee -a "$GITHUB_STEP_SUMMARY"
+          for theme in light dark; do
+            echo "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$sha/pull/193/replay-49684576832/repository-map.$theme.png" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
