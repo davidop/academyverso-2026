@@ -1,0 +1,90 @@
+name: Projections cosmic replay and release candidate
+on:
+  pull_request:
+    paths:
+      - 'experiments/projections-cosmic-replay/**'
+      - '.github/workflows/projections-cosmic-replay.yml'
+permissions:
+  contents: read
+jobs:
+  replay:
+    if: github.event.repository.private == false && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - tag: v0.6.0
+            sha256: d8a3851cb7ff8b106fac393927069941a19ce929943702f913945c7682e7fc97
+          - tag: v0.7.0-rc.3
+            sha256: 97b238b77d1df79c26a62834e620ebb5437e95ed3b1b9e8b1ae9bd9e26cc0f80
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Replay original PRs, never execute their code
+        env:
+          CLI_TAG: ${{ matrix.tag }}
+          CLI_DIGEST: ${{ matrix.sha256 }}
+          POLICY_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          P="$RUNNER_TEMP/gh-projections"
+          O="$RUNNER_TEMP/cosmic-evidence"
+          mkdir -p "$O"
+          curl -fsSL --retry 2 -o "$P" "https://github.com/githubnext/projections/releases/download/$CLI_TAG/gh-projections-linux-amd64"
+          echo "$CLI_DIGEST  $P" | sha256sum -c -
+          chmod +x "$P"
+          "$P" --version | tee "$O/version.txt"
+          node --test experiments/projections-cosmic-replay/features.test.mjs
+          printf 'PR\tprojection\tchanges\n' > "$O/summary.tsv"
+          LAB="$RUNNER_TEMP/capability-lab"
+          mkdir -p "$LAB/.github/projections/world-capabilities"
+          git -C "$LAB" init -q
+          cp experiments/projections-cosmic-replay/features.mjs "$LAB/features.mjs"
+          cat > "$LAB/.github/projections/world-capabilities/projection.json" <<'JSON'
+          {"id":"world-capabilities","title":"Declared WorldSpec features","extractor":{"command":["node","features.mjs"],"sources":["features.mjs"],"access":"files"},"renderer":"graph","execution":{"determinism":"pure","scope":["features.mjs"]}}
+          JSON
+          git -C "$LAB" add .
+          git -C "$LAB" -c user.name=Fixture -c user.email=fixture@example.invalid commit -qm fixture
+          for n in 184 193 153; do
+            BASE=$(jq -er ".[] | select(.pr == $n) | .base" experiments/projections-cosmic-replay/cases.json)
+            HEAD=$(jq -er ".[] | select(.pr == $n) | .head" experiments/projections-cosmic-replay/cases.json)
+            git fetch --no-tags origin "refs/pull/$n/head"
+            test "$(git rev-parse FETCH_HEAD)" = "$HEAD"
+            git cat-file -e "$BASE^{commit}"
+            mkdir "$O/$n"
+            printf 'PR %s\nBase %s\nHead %s\nDefinition revision %s\nCLI %s\n' "$n" "$BASE" "$HEAD" "$POLICY_SHA" "$CLI_TAG" > "$O/$n/provenance.txt"
+            for id in agentic-workflows ci-workflows planet-factory-coordinator repository-map; do
+              "$P" compare "$BASE..$HEAD" -p "$id" --definition-revision "$POLICY_SHA" --json --no-cache --output "$O/$n/$id.json"
+            done
+            if [[ "$n" != 153 ]]; then
+              node experiments/projections-cosmic-replay/features.mjs "$BASE" "$O/$n/capabilities-before.json"
+              node experiments/projections-cosmic-replay/features.mjs "$HEAD" "$O/$n/capabilities-after.json"
+              jq -n --slurpfile b "$O/$n/capabilities-before.json" --slurpfile h "$O/$n/capabilities-after.json" --argjson expected "$(jq -c ".[] | select(.pr == $n) | .expected" experiments/projections-cosmic-replay/cases.json)" '([$h[0].entities[].id] - [$b[0].entities[].id] | map(sub("^feature:";"")) | sort) == ($expected|sort)' | grep -qx true
+              (cd "$LAB" && "$P" compare -p world-capabilities --before-extraction "$O/$n/capabilities-before.json" --after-extraction "$O/$n/capabilities-after.json" --output "$O/$n/world-capabilities.json")
+            fi
+            for id in agentic-workflows ci-workflows planet-factory-coordinator repository-map world-capabilities; do
+              file="$O/$n/$id.json"
+              [[ -f "$file" ]] || continue
+              count=$(jq -er 'if .format=="projections.comparison" and (.comparison.changes|type=="array") then .comparison.changes|length else error("invalid comparison") end' "$file")
+              printf '%s\t%s\t%s\n' "$n" "$id" "$count" >> "$O/summary.tsv"
+              if [[ "$count" -gt 0 ]]; then
+                "$P" show --from "$file" --theme light --png "$O/$n/$id.light.png"
+                "$P" show --from "$file" --theme dark --png "$O/$n/$id.dark.png"
+                "$P" show --from "$file" --html "$O/$n/$id.html"
+              fi
+            done
+          done
+          cat "$O/summary.tsv"
+          { echo "## Historical cosmic and workflow replay: $CLI_TAG"; echo 'These are reproductions, not original PR comments.'; echo '~~~text'; cat "$O/summary.tsv"; echo '~~~'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload evidence for this version
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: cosmic-replay-${{ matrix.tag }}
+          path: ${{ runner.temp }}/cosmic-evidence/
+          retention-days: 30
+          if-no-files-found: warn

@@ -1,0 +1,29 @@
+[
+  {
+    "pr": 184,
+    "name": "Singularity 404: static cosmic motifs",
+    "base": "8172157d8906cd691d22b540d55df817ad0cde77",
+    "head": "c0d51dca027771d5b6c36db268557a68f499830f",
+    "expected": [
+      "escaped_agent_trace",
+      "information_streams",
+      "static_ecosystems"
+    ]
+  },
+  {
+    "pr": 193,
+    "name": "Honeycomb: planetary feature",
+    "base": "85f3b0244bb42b2bb4805185231e0f34092137dd",
+    "head": "f466d7b13ef3ec19c540741ee77b10480067b70d",
+    "expected": [
+      "honeycomb"
+    ]
+  },
+  {
+    "pr": 153,
+    "name": "Agentic workflow risk routing",
+    "base": "4153216c6578dd2860dacc4d58a4c5560c84acc3",
+    "head": "a9d3d3675c263236c826ab8d85a9d9c9e930a7d8",
+    "expected": []
+  }
+]
